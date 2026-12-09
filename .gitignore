@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets & local env
+.env
+deploy/compose/.env
+deploy/compose/secrets/
+deploy/compose/.env.bak.*
+*.pem
+*.key
+
+# Build & dist artifacts
+dist/
+*.log
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local overrides & planning workbooks
+*.local
+agent_deception_appliance_workbook/
+agent_deception_appliance_cursor_workbook.zip
+agent_deception_appliance_*.zip

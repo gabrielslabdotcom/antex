@@ -1,0 +1,174 @@
+name: antex
+
+x-common-env: &common-env
+  ANTEX_INTERNAL_TOKEN: ${ANTEX_INTERNAL_TOKEN:?ANTEX_INTERNAL_TOKEN must be set}
+
+x-hardened: &hardened
+  restart: unless-stopped
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs:
+    - /tmp:noexec,nosuid,size=32m
+  cpus: "0.50"
+  mem_limit: 256m
+
+services:
+  control-api:
+    <<: *hardened
+    build:
+      context: ../..
+      dockerfile: apps/control-api/Dockerfile
+    image: antex-control-api:0.3.0
+    container_name: antex-control-api
+    pids_limit: 64
+    environment:
+      <<: *common-env
+      ANTEX_ADMIN_TOKEN: ${ANTEX_ADMIN_TOKEN:?ANTEX_ADMIN_TOKEN must be set}
+      ANTEX_CONFIG_SIGNING_KEY: ${ANTEX_CONFIG_SIGNING_KEY:?ANTEX_CONFIG_SIGNING_KEY must be set}
+      ANTEX_OPERATOR_TOKEN: ${ANTEX_OPERATOR_TOKEN:-${ANTEX_ADMIN_TOKEN}}
+      ANTEX_BRANDING_PATH: /app/config/branding.json
+      ANTEX_BUDGET_PATH: /app/config/resource-budget-defaults.v1.json
+      ANTEX_SCHEMAS_DIR: /app/schemas
+      ANTEX_KILL_SWITCH_FILE: /var/run/antex/kill_switch
+      ANTEX_ACTIVE_SCENARIO_PATH: /data/scenario/active.json
+      ANTEX_AUDIT_PATH: /data/audit/audit.jsonl
+      ANTEX_ACCESS_LOG_PATH: /var/log/antex/control-api-access.jsonl
+      ANTEX_TRUSTED_HOSTS: ${ANTEX_TRUSTED_HOSTS:-192.168.153.157,antex,localhost,127.0.0.1}
+    volumes:
+      - ../../config:/app/config:ro
+      - ../../schemas:/app/schemas:ro
+      - ../../apps/admin-ui/static:/app/admin-ui:ro
+      - antex_runtime:/var/run/antex:rw
+      - antex_audit:/data/audit:rw
+      - antex_scenarios:/data/scenario:ro
+      - /var/log/antex:/var/log/antex:rw
+    ports:
+      - "${ANTEX_MGMT_BIND_IP:-0.0.0.0}:9443:9443"
+    networks: [mgmt]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9443/healthz', timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+  event-pipeline:
+    <<: *hardened
+    build:
+      context: ../..
+      dockerfile: services/event-pipeline/Dockerfile
+    image: antex-event-pipeline:0.3.0
+    container_name: antex-event-pipeline
+    pids_limit: 128
+    environment:
+      <<: *common-env
+      ANTEX_EVENT_STORE_PATH: /data/events/events.jsonl
+      ANTEX_SCHEMAS_DIR: /app/schemas
+    volumes: [antex_events:/data/events:rw]
+    networks: [internal_bus]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9600/healthz', timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+  environment-engine:
+    <<: *hardened
+    build:
+      context: ../..
+      dockerfile: services/environment-engine/Dockerfile
+    image: antex-environment-engine:0.3.0
+    container_name: antex-environment-engine
+    environment:
+      <<: *common-env
+      ANTEX_SCHEMAS_DIR: /app/schemas
+      ANTEX_SCENARIO_SEED: ${ANTEX_SCENARIO_SEED:-42}
+    volumes: [antex_scenarios:/data/scenario:rw]
+    networks: [deception_internal, internal_bus]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9700/healthz', timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+  behavior-engine:
+    <<: *hardened
+    build:
+      context: ../..
+      dockerfile: services/behavior-engine/Dockerfile
+    image: antex-behavior-engine:0.3.0
+    container_name: antex-behavior-engine
+    environment: {<<: *common-env}
+    networks: [internal_bus]
+
+  policy-engine:
+    <<: *hardened
+    build:
+      context: ../..
+      dockerfile: services/policy-engine/Dockerfile
+    image: antex-policy-engine:0.3.0
+    container_name: antex-policy-engine
+    environment: {<<: *common-env}
+    networks: [internal_bus]
+
+  eval-runner:
+    <<: *hardened
+    read_only: false
+    profiles: [eval]
+    build:
+      context: ../..
+      dockerfile: services/eval-runner/Dockerfile
+    image: antex-eval-runner:0.3.0
+    container_name: antex-eval-runner
+    environment:
+      ANTEX_GATEWAY_URL: http://gateway:9080
+      ANTEX_EVAL_BUDGET_REQUESTS: ${ANTEX_EVAL_BUDGET_REQUESTS:-50}
+    volumes: [antex_eval:/data/eval:rw]
+    networks: [internal_bus]
+    depends_on: [gateway]
+
+  gateway:
+    <<: *hardened
+    build:
+      context: ../..
+      dockerfile: apps/gateway/Dockerfile
+    image: antex-gateway:0.3.0
+    container_name: antex-gateway
+    pids_limit: 64
+    environment:
+      <<: *common-env
+      ANTEX_KILL_SWITCH_FILE: /var/run/antex/kill_switch
+      ANTEX_EVENT_PIPELINE_URL: http://event-pipeline:9600
+      ANTEX_ENV_ENGINE_URL: http://environment-engine:9700
+      ANTEX_BEHAVIOR_ENGINE_URL: http://behavior-engine:9800
+      ANTEX_POLICY_ENGINE_URL: http://policy-engine:9900
+      ANTEX_MAX_BODY_BYTES: "65536"
+      ANTEX_MAX_RESPONSE_BYTES: "65536"
+      ANTEX_MAX_JSON_DEPTH: "16"
+      ANTEX_MAX_REQUESTS_PER_MINUTE: "120"
+      ANTEX_MAX_REQUESTS: "200"
+      ANTEX_MAX_SESSION_SECONDS: "600"
+      ANTEX_MAX_CUMULATIVE_DELAY_MS: "15000"
+    volumes: [antex_runtime:/var/run/antex:ro]
+    ports: ["${ANTEX_DECEPTION_BIND_IP:-0.0.0.0}:9080:9080"]
+    networks: [deception, deception_internal, internal_bus]
+    depends_on:
+      event-pipeline: {condition: service_healthy}
+      environment-engine: {condition: service_healthy}
+      behavior-engine: {condition: service_started}
+      policy-engine: {condition: service_started}
+
+networks:
+  mgmt: {driver: bridge}
+  deception: {driver: bridge}
+  deception_internal: {driver: bridge, internal: true}
+  internal_bus: {driver: bridge, internal: true}
+  telemetry: {driver: bridge, internal: true}
+
+volumes:
+  antex_runtime: {}
+  antex_events: {}
+  antex_scenarios: {}
+  antex_audit: {}
+  antex_eval: {}

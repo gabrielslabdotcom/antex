@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antex.example.invalid/schemas/engagement-policy.v1.json",
+  "title": "Antex Bounded Engagement Policy",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "policy_id",
+    "name",
+    "enabled",
+    "action_profile",
+    "min_risk_score",
+    "max_risk_score",
+    "delay_ms",
+    "max_response_bytes",
+    "fail_closed"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "policy_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "action_profile": {
+      "type": "string",
+      "enum": [
+        "observe_only",
+        "standard_decoy",
+        "bounded_delay",
+        "throttle",
+        "safe_terminate"
+      ]
+    },
+    "min_risk_score": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "max_risk_score": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "delay_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5000
+    },
+    "max_response_bytes": {
+      "type": "integer",
+      "minimum": 256,
+      "maximum": 1048576
+    },
+    "fail_closed": {
+      "type": "boolean",
+      "const": true
+    }
+  },
+  "additionalProperties": false
+}

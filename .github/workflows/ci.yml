@@ -1,0 +1,26 @@
+name: Antex CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate-and-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run local CI checks
+        run: bash scripts/ci.sh
+      - name: Build container images
+        run: |
+          ANTEX_ADMIN_TOKEN=ci-dummy ANTEX_CONFIG_SIGNING_KEY=ci-dummy \
+            docker compose -f deploy/compose/docker-compose.yml build
+      - name: Generate SBOM (Syft)
+        uses: anchore/sbom-action@v0
+        with:
+          image: antex-gateway:0.3.0
+          output-file: dist/sbom/antex-gateway.spdx.json

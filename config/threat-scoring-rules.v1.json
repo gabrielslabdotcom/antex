@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "ruleset_id": "antex-default-v1",
+  "scoring_mode": "deterministic_rules",
+  "max_score": 100,
+  "rules": [
+    {
+      "rule_id": "R001",
+      "reason_code": "ROUTE_ENUMERATION",
+      "observable_signal": "route_enumeration_rate",
+      "threshold": 5,
+      "weight": 25,
+      "description": "High rate of distinct routes accessed in session"
+    },
+    {
+      "rule_id": "R002",
+      "reason_code": "AUTH_PROBE_BURST",
+      "observable_signal": "auth_failure_burst",
+      "threshold": 3,
+      "weight": 30,
+      "description": "Repeated authentication failures"
+    },
+    {
+      "rule_id": "R003",
+      "reason_code": "OVERSIZE_ATTEMPT",
+      "observable_signal": "oversized_payload_attempt",
+      "threshold": 1,
+      "weight": 20,
+      "description": "Oversized payload rejected"
+    },
+    {
+      "rule_id": "R004",
+      "reason_code": "SCHEMA_PROBE",
+      "observable_signal": "schema_probing",
+      "threshold": 2,
+      "weight": 15,
+      "description": "Frequent schema or metadata probing"
+    }
+  ]
+}

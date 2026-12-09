@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antex.example.invalid/schemas/session-lifecycle.v1.json",
+  "title": "Antex Session Lifecycle",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "session_id",
+    "scenario_version",
+    "state",
+    "created_at",
+    "updated_at",
+    "request_count",
+    "cumulative_delay_ms",
+    "storage_bytes_used"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "session_id": {
+      "type": "string",
+      "minLength": 16
+    },
+    "scenario_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "created",
+        "active",
+        "throttled",
+        "terminated_budget",
+        "terminated_operator",
+        "terminated_killswitch",
+        "expired"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "request_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "cumulative_delay_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "storage_bytes_used": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "termination_reason": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false
+}

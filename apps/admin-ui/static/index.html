@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Antex Admin</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; max-width: 960px; }
+    section { margin-bottom: 2rem; padding: 1rem; border: 1px solid #ccc; border-radius: 8px; }
+    code { background: #f4f4f4; padding: 2px 6px; }
+  </style>
+</head>
+<body>
+  <h1>Antex Operations Console</h1>
+  <p>Management UI (Phase 7). Prefer setting <code>localStorage.antexAdminToken</code> only for this lab session; clear it after testing.</p>
+  <section>
+    <h2>Overview</h2>
+    <pre id="overview">Loading…</pre>
+  </section>
+  <section>
+    <h2>Active Scenario</h2>
+    <pre id="scenario">—</pre>
+  </section>
+  <script>
+    const token = localStorage.getItem('antexAdminToken') || '';
+    async function load() {
+      const h = token ? { 'X-Antex-Admin-Token': token } : {};
+      try {
+        const r = await fetch('/v1/ops/overview', { headers: h });
+        document.getElementById('overview').textContent = await r.text();
+        const s = await fetch('/v1/ops/scenario', { headers: h });
+        document.getElementById('scenario').textContent = await s.text();
+      } catch (e) {
+        document.getElementById('overview').textContent = 'Set admin token in localStorage key antexAdminToken';
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

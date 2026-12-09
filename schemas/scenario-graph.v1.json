@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antex.example.invalid/schemas/scenario-graph.v1.json",
+  "title": "Antex Synthetic Scenario Graph",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "scenario_id",
+    "version",
+    "seed",
+    "profile",
+    "entities",
+    "relationships"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "scenario_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "profile": {
+      "type": "string",
+      "enum": [
+        "enterprise-it",
+        "cloud-saas",
+        "mcp-lab"
+      ]
+    },
+    "entities": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "entity_id",
+          "entity_type",
+          "provenance",
+          "attributes",
+          "version"
+        ],
+        "properties": {
+          "entity_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "organization",
+              "department",
+              "user",
+              "service_identity",
+              "host",
+              "service",
+              "api",
+              "database",
+              "document",
+              "role",
+              "synthetic_token",
+              "network_zone",
+              "event_history"
+            ]
+          },
+          "provenance": {
+            "type": "string",
+            "enum": [
+              "generated",
+              "scenario_seed",
+              "operator_authored"
+            ]
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valid_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "visibility_rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "attributes": {
+            "type": "object"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "relationships": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source_id",
+          "target_id",
+          "relation_type"
+        ],
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "relation_type": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

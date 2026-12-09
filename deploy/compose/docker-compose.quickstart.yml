@@ -1,0 +1,14 @@
+# Portable quickstart overlay for Docker Desktop (macOS/Windows) and generic Linux hosts.
+# Replaces the host /var/log/antex bind mount with a Docker-managed named volume so no root
+# directory setup is required.
+#
+# Usage:
+#   docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.quickstart.yml up -d --build
+
+services:
+  control-api:
+    volumes:
+      - antex_access_logs:/var/log/antex:rw
+
+volumes:
+  antex_access_logs: {}

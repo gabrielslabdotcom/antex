@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antex.example.invalid/schemas/threat-scoring-rules.v1.json",
+  "title": "Antex Explainable Threat Scoring Rules",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "ruleset_id",
+    "scoring_mode",
+    "max_score",
+    "rules"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "ruleset_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scoring_mode": {
+      "type": "string",
+      "const": "deterministic_rules"
+    },
+    "max_score": {
+      "type": "integer",
+      "const": 100
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "rule_id",
+          "reason_code",
+          "observable_signal",
+          "threshold",
+          "weight",
+          "description"
+        ],
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason_code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "observable_signal": {
+            "type": "string",
+            "enum": [
+              "route_enumeration_rate",
+              "auth_failure_burst",
+              "parameter_fuzzing",
+              "schema_probing",
+              "oversized_payload_attempt",
+              "session_id_tampering"
+            ]
+          },
+          "threshold": {
+            "type": "number",
+            "minimum": 0
+          },
+          "weight": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

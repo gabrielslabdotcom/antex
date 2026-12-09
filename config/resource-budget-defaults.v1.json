@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "max_session_seconds": 600,
+  "max_requests": 200,
+  "max_response_bytes": 65536,
+  "max_delay_ms": 1500,
+  "max_cumulative_delay_ms": 15000,
+  "max_concurrent_sessions": 50,
+  "max_synthetic_compute_ms": 250,
+  "max_session_storage_bytes": 1048576,
+  "allow_external_model_calls": false
+}

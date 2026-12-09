@@ -1,0 +1,9 @@
+# Antex autonomous deploy — scoped NOPASSWD (install to /etc/sudoers.d/antex-agent)
+# Validate: sudo visudo -cf /etc/sudoers.d/antex-agent
+
+Cmnd_Alias ANTEX_APT = /usr/bin/apt-get
+Cmnd_Alias ANTEX_DOCKER = /usr/bin/docker
+Cmnd_Alias ANTEX_SYSTEM = /usr/bin/systemctl, /usr/sbin/ufw, /usr/sbin/usermod
+Cmnd_Alias ANTEX_HARDEN = /usr/bin/tee, /usr/bin/truncate, /usr/sbin/iptables
+
+labuser ALL=(ALL) NOPASSWD: ANTEX_APT, ANTEX_DOCKER, ANTEX_SYSTEM, ANTEX_HARDEN

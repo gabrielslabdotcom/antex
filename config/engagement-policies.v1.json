@@ -1,0 +1,50 @@
+[
+  {
+    "schema_version": "1.0",
+    "policy_id": "pol-observe-low",
+    "name": "Observe low risk",
+    "enabled": true,
+    "action_profile": "observe_only",
+    "min_risk_score": 0,
+    "max_risk_score": 34,
+    "delay_ms": 0,
+    "max_response_bytes": 65536,
+    "fail_closed": true
+  },
+  {
+    "schema_version": "1.0",
+    "policy_id": "pol-standard-mid",
+    "name": "Standard decoy medium risk",
+    "enabled": true,
+    "action_profile": "standard_decoy",
+    "min_risk_score": 35,
+    "max_risk_score": 69,
+    "delay_ms": 250,
+    "max_response_bytes": 65536,
+    "fail_closed": true
+  },
+  {
+    "schema_version": "1.0",
+    "policy_id": "pol-throttle-high",
+    "name": "Throttle high risk",
+    "enabled": true,
+    "action_profile": "throttle",
+    "min_risk_score": 70,
+    "max_risk_score": 89,
+    "delay_ms": 500,
+    "max_response_bytes": 4096,
+    "fail_closed": true
+  },
+  {
+    "schema_version": "1.0",
+    "policy_id": "pol-terminate-critical",
+    "name": "Terminate critical risk",
+    "enabled": true,
+    "action_profile": "safe_terminate",
+    "min_risk_score": 90,
+    "max_risk_score": 100,
+    "delay_ms": 0,
+    "max_response_bytes": 256,
+    "fail_closed": true
+  }
+]
