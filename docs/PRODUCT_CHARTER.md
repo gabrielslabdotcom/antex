@@ -28,7 +28,7 @@ Antex is a **defensive security product**. It must be deployed **only** in netwo
 
 ## 5. Product Boundary and Explicit Non-Goals
 
-Antex is an independent appliance. It may export telemetry to SIEMs (e.g., Wazuh, Agentic SOC, InvokeWard, or generic webhook/syslog/JSON collectors) via documented schemas, but must not depend on them.
+Antex is an independent appliance. It may export telemetry to SIEMs (e.g., Wazuh, Elastic, Splunk, or generic webhook/syslog/JSON collectors) via documented schemas, but must not depend on them.
 
 **Explicit Non-Goals:**
 - Not an offensive exploitation framework, malware delivery platform, or C2 system.

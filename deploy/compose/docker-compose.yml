@@ -35,7 +35,7 @@ services:
       ANTEX_ACTIVE_SCENARIO_PATH: /data/scenario/active.json
       ANTEX_AUDIT_PATH: /data/audit/audit.jsonl
       ANTEX_ACCESS_LOG_PATH: /var/log/antex/control-api-access.jsonl
-      ANTEX_TRUSTED_HOSTS: ${ANTEX_TRUSTED_HOSTS:-192.168.153.157,antex,localhost,127.0.0.1}
+      ANTEX_TRUSTED_HOSTS: ${ANTEX_TRUSTED_HOSTS:-localhost,127.0.0.1}
     volumes:
       - ../../config:/app/config:ro
       - ../../schemas:/app/schemas:ro

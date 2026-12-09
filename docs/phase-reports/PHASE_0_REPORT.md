@@ -27,8 +27,8 @@ No application code or containers were created in Phase 0, in strict compliance 
 
 ## 2. Key Architecture Decisions
 
-- **ADR-001 / Host target:** Single-node Ubuntu Server LTS + Docker Compose; lab host `antex` verified over SSH (`192.168.153.157/24`, Ubuntu 26.04.1 LTS, single NIC `ens33`, Docker not yet installed).
-- **ADR-002:** Logical separation of `mgmt` and `deception` planes via dedicated Docker networks + host firewall on `ens33` for Phase 1, with physical NIC/VLAN split supported later.
+- **ADR-001 / Host target:** Single-node Ubuntu Server LTS + Docker Compose; lab appliance VM validated over SSH (`192.0.2.10/24`, Ubuntu 26.04.1 LTS, single NIC `eth0`, Docker not yet installed).
+- **ADR-002:** Logical separation of `mgmt` and `deception` planes via dedicated Docker networks + host firewall on the primary NIC for Phase 1, with physical NIC/VLAN split supported later.
 - **ADR-006:** Zero external LLM calls in the enforcement path (`allow_external_model_calls: false` enforced by schema).
 - **ADR-007:** HTTP/1.1 & JSON REST is the required MVP protocol; MCP-compatible HTTP transport is gated and disabled by default until its protocol specification and conformance tests are approved.
 
@@ -61,7 +61,7 @@ OK
 
 - **Runtime controls not yet deployed:** Network isolation (`deception` egress deny, `mgmt` firewall), container hardening, and runtime budget enforcement are Phase 1–2 deliverables; Phase 0 defines their contracts and schemas only.
 - **Full JSON Schema Draft 2020-12 validator:** The local Mac environment has Python 3.15.2 without the third-party `jsonschema` package installed; `tests/schema/test_schemas.py` uses Python's standard library to stay 100% offline. In Phase 1, pinned `jsonschema` validation can be added inside the reproducible container build.
-- **Single-NIC lab host:** `antex` currently has one NIC (`ens33`), so Phase 1 must verify host firewall rules and Docker `internal: true` network isolation carefully.
+- **Single-NIC lab host:** The reference appliance has one NIC (`eth0`), so Phase 1 must verify host firewall rules and Docker `internal: true` network isolation carefully.
 
 ---
 
@@ -77,15 +77,15 @@ OK
 | No secrets or real customer data added | **PASS** | Inspected all created files; synthetic examples and `example.invalid` only |
 | Management/deception separation specified | **PASS** | ADR-002, `REFERENCE_ARCHITECTURE.md`, `THREAT_MODEL.md` (TB-4, AC-08) |
 | Resource limits & no external LLM verified | **PASS** | `resource-budget.v1.json`, `resource-budget-defaults.v1.json`, `test_schemas.py` |
-| Documentation reflects actual state | **PASS** | All docs reference actual files and verified `antex` host baseline |
+| Documentation reflects actual state | **PASS** | All docs reference actual files and verified appliance host baseline |
 | Human reviewer approves Phase 0 gate | **PENDING** | Awaiting explicit operator approval before starting Phase 1 |
 
 ---
 
 ## 6. Proposed Phase 1 Backlog (Pending Gate Approval)
 
-1. Initialize git repository in `/Users/admin/Documents/Antex` with `.gitignore` and baseline layout (`deploy/compose/`, `deploy/hardening/`, `tests/security/`).
-2. Provision Docker Engine + Compose plugin on `ssh antex` (Ubuntu 26.04.1 LTS) and pin tested versions.
+1. Initialize git repository at the project root with `.gitignore` and baseline layout (`deploy/compose/`, `deploy/hardening/`, `tests/security/`).
+2. Provision Docker Engine + Compose plugin on the appliance VM (Ubuntu 26.04.1 LTS) and pin tested versions.
 3. Author hardened `deploy/compose/docker-compose.yml` with isolated `mgmt`, `deception` (`internal: true`), and `internal-bus` networks, non-root users, dropped capabilities, read-only rootfs, and zero Docker socket mounts.
-4. Configure host firewall (`ufw`/`nftables`) on `antex` to restrict management ports to operator allowlist and verify default-deny egress from deception workloads.
+4. Configure host firewall (`ufw`/`nftables`) on the appliance VM to restrict management ports to operator allowlist and verify default-deny egress from deception workloads.
 5. Run Phase 1 isolation, egress-denial, and container-hardening tests, then produce `docs/phase-reports/PHASE_1_REPORT.md` and stop at the Phase 1 gate.

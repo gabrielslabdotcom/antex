@@ -29,7 +29,7 @@ INTERNAL_TOKEN = os.getenv("ANTEX_INTERNAL_TOKEN", "")
 ACTIVE_SCENARIO_PATH = pathlib.Path(
     os.getenv("ANTEX_ACTIVE_SCENARIO_PATH", "/data/scenario/active.json")
 )
-DEFAULT_TRUSTED_HOSTS = "192.168.153.157,antex,localhost,127.0.0.1"
+DEFAULT_TRUSTED_HOSTS = "localhost,127.0.0.1"
 
 
 def _read_secret(env_var: str, file_env_var: str, default: str = "") -> str:

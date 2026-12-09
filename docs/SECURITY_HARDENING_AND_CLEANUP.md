@@ -7,11 +7,11 @@ If a **deception-plane agent** or malware reaches the **host OS**, these are the
 | Risk | Why it matters | Cleanup |
 |------|----------------|---------|
 | **`deploy/compose/.env` mode 644** | Any local UNIX user can read admin/internal/signing tokens | Run [`deploy/hardening/lock-down-secrets.sh`](../deploy/hardening/lock-down-secrets.sh) → **chmod 600** on `.env` only (avoid `--mirror` unless you need split files for rotation) |
-| **`labuser ALL=(ALL) NOPASSWD:ALL`** | Full root without a password for autonomous deploy | After build, **remove** or replace with scoped rules (see below) |
+| **`NOPASSWD:ALL` for deploy user** | Full root without a password for autonomous deploy | After build, **remove** or replace with scoped rules (see below) |
 | **User in `docker` group** | `docker inspect` reveals **all** container env vars (tokens) | Use a dedicated deploy user; don’t run untrusted agents as that user |
 | **Admin token in browser `localStorage`** | XSS or local profile access exposes mgmt token | Prefer short-lived tokens; use header per session; clear after testing |
 | **Tokens only rotated at create** | Stolen `.env` stays valid until rotated | Rotate after any suspicion (procedure below) |
-| **Mgmt on `0.0.0.0:9443`** | LAN-wide management if firewall slips | Keep UFW **192.168.153.0/24**; bind `ANTEX_MGMT_BIND_IP` if needed |
+| **Mgmt on `0.0.0.0:9443`** | LAN-wide management if firewall slips | Restrict UFW to your **operator CIDR** (`MGMT_ALLOW_CIDR`); bind `ANTEX_MGMT_BIND_IP` if needed |
 | **Shell history (`HISTSIZE=1000`)** | Past `sed`, `openssl`, token exports recoverable from `~/.bash_history` | Run [`secure-shell-history.sh`](../deploy/hardening/secure-shell-history.sh) → **HISTSIZE=0**, wipe existing files |
 
 `.env` is in [`.gitignore`](../.gitignore) — **never commit** it. Repo copies should only have [`.env.example`](../deploy/compose/.env.example).
@@ -19,13 +19,13 @@ If a **deception-plane agent** or malware reaches the **host OS**, these are the
 ## Run cleanup on the appliance
 
 ```bash
-ssh antex 'cd ~/antex && bash deploy/hardening/lock-down-secrets.sh'
-ssh antex 'bash ~/antex/deploy/hardening/secure-shell-history.sh'
+ssh defender-appliance 'cd ~/antex && bash deploy/hardening/lock-down-secrets.sh'
+ssh defender-appliance 'bash ~/antex/deploy/hardening/secure-shell-history.sh'
 ```
 
 ## Rotate secrets (invalidates old tokens)
 
-On `antex`:
+On the appliance host:
 
 ```bash
 cd ~/antex/deploy/compose

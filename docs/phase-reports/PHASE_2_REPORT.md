@@ -31,7 +31,7 @@
 5 schema + 3 unit + 6 security tests — OK
 ```
 
-### `ssh antex` — `scripts/phase2-smoke.sh`
+### Appliance host — `scripts/phase2-smoke.sh`
 ```
 POST /v1/tools/list — 200 synthetic stub
 Oversized body — PASS 413
@@ -45,7 +45,7 @@ Malformed JSON — PASS 400
 Event store lines after smoke: **5** (`events.jsonl`)
 
 ### Phase 1 isolation regression
-`scripts/isolation-test.sh` on antex — **PASS** (AC-08, AC-09 unchanged)
+`scripts/isolation-test.sh` on appliance host — **PASS** (AC-08, AC-09 unchanged)
 
 ## Phase 2 Gate
 

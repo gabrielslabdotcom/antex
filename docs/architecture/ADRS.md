@@ -2,7 +2,7 @@
 
 ## ADR-001: Container-First, Single-Node Ubuntu VM Delivery
 - **Status:** Accepted
-- **Decision:** Build all Antex services as hardened containers orchestrated by Docker Compose on Ubuntu Server LTS (initial target host: `antex`, Ubuntu 26.04.1 LTS).
+- **Decision:** Build all Antex services as hardened containers orchestrated by Docker Compose on Ubuntu Server LTS (initial validation on Ubuntu 26.04.1 LTS appliance VMs).
 - **Rationale:** Keeps core services portable across Proxmox, VMware, Hyper-V, and cloud VMs without hypervisor-specific dependencies.
 - **Consequences:** VM packaging and cloud-init are Phase 8 delivery concerns; Phase 1 pins tested Docker/Compose versions on Ubuntu 26.04.1 LTS.
 
@@ -10,7 +10,7 @@
 - **Status:** Accepted
 - **Decision:** Management services (`control-api`, `admin-ui`) must never share an agent-facing listener or Docker network with deception workloads (`gateway`, `protocol-adapters`, `environment-engine`).
 - **Rationale:** Prevents untrusted agents from reaching appliance configuration, secrets, or administrative controls.
-- **Consequences:** On the single-NIC lab host (`ens33`), Phase 1 enforces logical separation via dedicated Docker networks (`mgmt`, `deception`, `internal-bus`) plus host firewall rules; multi-NIC/VLAN physical separation remains supported without architectural change.
+- **Consequences:** On a single-NIC lab host (primary interface such as `eth0`), Phase 1 enforces logical separation via dedicated Docker networks (`mgmt`, `deception`, `internal-bus`) plus host firewall rules; multi-NIC/VLAN physical separation remains supported without architectural change.
 
 ## ADR-003: Versioned Synthetic Environment Graph
 - **Status:** Accepted

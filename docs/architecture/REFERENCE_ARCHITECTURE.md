@@ -94,11 +94,11 @@ sequenceDiagram
 
 ## 4. Network Topology & Host Deployment
 
-Antex deploys first as a single-node virtual appliance on **Ubuntu Server LTS** (target lab host: `antex`, Ubuntu 26.04.1 LTS, single physical NIC `ens33` at `192.168.153.157/24`) using **Docker Compose**.
+Antex deploys first as a single-node virtual appliance on **Ubuntu Server LTS** (Ubuntu 26.04.1 LTS, single physical NIC such as `eth0` on a dedicated appliance VM at e.g. `192.0.2.10/24` in lab diagrams) using **Docker Compose**.
 
 ```mermaid
 flowchart LR
-  subgraph host [Ubuntu Host - antex]
+  subgraph host [Ubuntu Host - appliance]
     subgraph fw [Host Firewall - UFW/nftables]
       mgmtPort[Management Ports - Operator Allowlist Only]
       decPort[Deception Ports - Agent-Facing Listener]

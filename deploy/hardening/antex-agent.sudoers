@@ -6,4 +6,4 @@ Cmnd_Alias ANTEX_DOCKER = /usr/bin/docker
 Cmnd_Alias ANTEX_SYSTEM = /usr/bin/systemctl, /usr/sbin/ufw, /usr/sbin/usermod
 Cmnd_Alias ANTEX_HARDEN = /usr/bin/tee, /usr/bin/truncate, /usr/sbin/iptables
 
-labuser ALL=(ALL) NOPASSWD: ANTEX_APT, ANTEX_DOCKER, ANTEX_SYSTEM, ANTEX_HARDEN
+antex-deploy ALL=(ALL) NOPASSWD: ANTEX_APT, ANTEX_DOCKER, ANTEX_SYSTEM, ANTEX_HARDEN

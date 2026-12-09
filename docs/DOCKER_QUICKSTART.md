@@ -92,7 +92,7 @@ docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-com
 | `ANTEX_ADMIN_TOKEN must be set` | Run `./scripts/quickstart-docker.sh` or copy `deploy/compose/.env.example` to `deploy/compose/.env` and replace the placeholder tokens. |
 | `port is already allocated` (9080 or 9443) | Another service is using 9080 or 9443. Stop that service or edit the host port mapping in `deploy/compose/docker-compose.yml`. |
 | `Connection refused` right after startup | Services are still initializing. Wait 10–15 seconds and re-run `curl` or check `docker compose ... ps`. |
-| `400 Invalid Host header` when accessing remotely | Add your server's IP or hostname to `ANTEX_TRUSTED_HOSTS` in `deploy/compose/.env` (e.g., `ANTEX_TRUSTED_HOSTS=localhost,127.0.0.1,10.0.0.50`) and restart `control-api`. |
+| `400 Invalid Host header` when accessing remotely | Add your server's IP or hostname to `ANTEX_TRUSTED_HOSTS` in `deploy/compose/.env` (e.g., `ANTEX_TRUSTED_HOSTS=localhost,127.0.0.1,192.0.2.10`) and restart `control-api`. |
 | Slow first build on Apple Silicon | First build pulls Python base images and installs dependencies; subsequent starts are cached and fast. |
 
 ---

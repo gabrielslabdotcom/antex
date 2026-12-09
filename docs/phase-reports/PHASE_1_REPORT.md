@@ -15,9 +15,9 @@
 | Install / backup docs | [`docs/INSTALL_ANTEX.md`](../INSTALL_ANTEX.md), [`docs/BACKUP_RESTORE.md`](../BACKUP_RESTORE.md) |
 | SBOM inventory (pip freeze) | [`dist/sbom/`](../dist/sbom/) |
 
-## Host Baseline (antex)
+## Host Baseline (appliance VM)
 
-- User: `labuser`, `sudo -n` OK, member of `docker`
+- User: dedicated deploy user with `sudo -n` OK, member of `docker`
 - Docker: 29.1.3, Compose 2.40.3
 - Stack published: **9443** (control-api), **9080** (gateway)
 
@@ -31,7 +31,7 @@ Secret pattern scan clean
 docker compose config OK
 ```
 
-### Runtime isolation (`ssh antex 'cd ~/antex && bash scripts/isolation-test.sh'`)
+### Runtime isolation (`ssh defender-appliance 'cd ~/antex && bash scripts/isolation-test.sh'`)
 ```
 AC-09 egress deny — PASS
 AC-08 mgmt unreachable from gateway — PASS

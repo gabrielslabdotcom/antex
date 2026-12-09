@@ -1,6 +1,6 @@
 # Phase 3–8 Reports (Antex v0.3.0)
 
-Autonomous build completion summary. Full stack deployed on lab host `antex`.
+Autonomous build completion summary. Full stack deployed on lab appliance VM.
 
 ## Phase 3 — Synthetic Environment
 **Status:** PASS  
@@ -39,4 +39,4 @@ Autonomous build completion summary. Full stack deployed on lab host `antex`.
 
 ## Regression
 - `bash scripts/ci.sh` — PASS (local)  
-- `bash scripts/isolation-test.sh` on antex — PASS (AC-08, AC-09)
+- `bash scripts/isolation-test.sh` on appliance host — PASS (AC-08, AC-09)

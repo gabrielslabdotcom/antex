@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # Antex Phase 1 idempotent host bootstrap for Ubuntu Server LTS (tested on 26.04.1 LTS)
-MGMT_ALLOW_CIDR="${MGMT_ALLOW_CIDR:-192.168.153.0/24}"
+# Set MGMT_ALLOW_CIDR to your operator management subnet (example uses RFC 5737 documentation range).
+MGMT_ALLOW_CIDR="${MGMT_ALLOW_CIDR:-192.0.2.0/24}"
 
 echo "[antex] Updating apt index and installing prerequisites..."
 sudo apt-get update -y
