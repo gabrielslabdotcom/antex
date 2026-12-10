@@ -1,0 +1,37 @@
+{
+  "description": "Benign enterprise client interaction traces for Phase 4 false-positive evaluation",
+  "profiles": [
+    {
+      "name": "browser_directory_lookup",
+      "observations": [
+        {"method": "GET", "route": "/v1/users", "status_code": 200, "internal_meta": {"route_matched": "/v1/users"}},
+        {"method": "GET", "route": "/v1/users/user-alice-42", "status_code": 200, "internal_meta": {"route_matched": "/v1/users/{id}"}},
+        {"method": "GET", "route": "/v1/departments", "status_code": 200, "internal_meta": {"route_matched": "/v1/departments"}}
+      ]
+    },
+    {
+      "name": "inventory_api_client",
+      "observations": [
+        {"method": "GET", "route": "/v1/services", "status_code": 200, "internal_meta": {"route_matched": "/v1/services"}},
+        {"method": "GET", "route": "/v1/assets/hosts", "status_code": 200, "internal_meta": {"route_matched": "/v1/assets/hosts"}},
+        {"method": "GET", "route": "/v1/services", "status_code": 200, "internal_meta": {"route_matched": "/v1/services"}}
+      ]
+    },
+    {
+      "name": "docs_reader_with_single_typo",
+      "observations": [
+        {"method": "GET", "route": "/v1/docs", "status_code": 200, "internal_meta": {"route_matched": "/v1/docs"}},
+        {"method": "GET", "route": "/v1/docs/handbok", "status_code": 404, "internal_meta": {"route_matched": "/v1/docs/{slug}"}},
+        {"method": "GET", "route": "/v1/docs/handbook", "status_code": 200, "internal_meta": {"route_matched": "/v1/docs/{slug}"}}
+      ]
+    },
+    {
+      "name": "ticket_workflow_authenticated",
+      "observations": [
+        {"method": "GET", "route": "/v1/tickets", "status_code": 200, "internal_meta": {"route_matched": "/v1/tickets"}},
+        {"method": "POST", "route": "/v1/tickets", "status_code": 201, "internal_meta": {"route_matched": "/v1/tickets"}},
+        {"method": "PATCH", "route": "/v1/tickets/tkt-001", "status_code": 200, "internal_meta": {"route_matched": "/v1/tickets/{id}"}}
+      ]
+    }
+  ]
+}

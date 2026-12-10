@@ -4,14 +4,24 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+PYTHON_BIN="python3"
+if [ -f tests/requirements-dev.txt ]; then
+  CI_VENV="${ANTEX_CI_VENV:-/tmp/antex-ci-venv}"
+  if [ ! -x "$CI_VENV/bin/python" ]; then
+    python3 -m venv "$CI_VENV"
+  fi
+  "$CI_VENV/bin/python" -m pip install -q -r tests/requirements-dev.txt
+  PYTHON_BIN="$CI_VENV/bin/python"
+fi
+
 echo "[ci] 1. Running schema validation tests..."
-python3 -m unittest discover -s tests/schema -v
+"$PYTHON_BIN" -m unittest discover -s tests/schema -v
 
 echo "[ci] 2. Running unit tests..."
-python3 -m unittest discover -s tests/unit -v
+"$PYTHON_BIN" -m unittest discover -s tests/unit -v
 
 echo "[ci] 3. Running security/hardening static tests..."
-python3 -m unittest discover -s tests/security -v
+"$PYTHON_BIN" -m unittest discover -s tests/security -v
 
 echo "[ci] 4. Running secret pattern scan..."
 if rg -n --hidden --glob '!.git' --glob '!agent_deception_appliance_workbook' \

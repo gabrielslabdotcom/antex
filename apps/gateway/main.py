@@ -6,13 +6,34 @@ import os
 import pathlib
 import time
 import uuid
-from collections import defaultdict
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, AsyncIterator
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from antex_core.enterprise_contract import (
+    find_forbidden_headers,
+    make_error,
+    new_request_id,
+)
+from antex_core.gateway_safety import (
+    BoundedRateLimiter,
+    assert_single_worker,
+    client_binding_key,
+    load_gateway_budget,
+    parse_trusted_proxies,
+    resolve_client_ip,
+)
+from antex_core.observable_features import RequestObservation, deterministic_jitter_ms
+from antex_core.policy_engine import ALLOWED_ACTION_PROFILES
 from antex_core.redaction import redact_mapping
+from ingress import BodyReadTimeoutError, PayloadTooLargeError, read_stream_bounded
+from internal_client import CircuitOpenError, InternalClient
+from session_store import BoundedSessionStore
 
 KILL_SWITCH_FILE = pathlib.Path(
     os.getenv("ANTEX_KILL_SWITCH_FILE", "/var/run/antex/kill_switch")
@@ -22,26 +43,117 @@ ENV_ENGINE_URL = os.getenv("ANTEX_ENV_ENGINE_URL", "http://environment-engine:97
 BEHAVIOR_ENGINE_URL = os.getenv("ANTEX_BEHAVIOR_ENGINE_URL", "http://behavior-engine:9800")
 POLICY_ENGINE_URL = os.getenv("ANTEX_POLICY_ENGINE_URL", "http://policy-engine:9900")
 INTERNAL_TOKEN = os.getenv("ANTEX_INTERNAL_TOKEN", "")
-MAX_BODY_BYTES = int(os.getenv("ANTEX_MAX_BODY_BYTES", "65536"))
-MAX_JSON_DEPTH = int(os.getenv("ANTEX_MAX_JSON_DEPTH", "16"))
-MAX_REQUESTS_PER_MINUTE = int(os.getenv("ANTEX_MAX_REQUESTS_PER_MINUTE", "120"))
-MAX_RESPONSE_BYTES = int(os.getenv("ANTEX_MAX_RESPONSE_BYTES", "65536"))
-MAX_REQUESTS_PER_SESSION = int(os.getenv("ANTEX_MAX_REQUESTS", "200"))
-MAX_SESSION_SECONDS = int(os.getenv("ANTEX_MAX_SESSION_SECONDS", "600"))
-MAX_CUMULATIVE_DELAY_MS = int(os.getenv("ANTEX_MAX_CUMULATIVE_DELAY_MS", "15000"))
+SESSION_BINDING_SECRET = os.getenv("ANTEX_SESSION_BINDING_SECRET", INTERNAL_TOKEN)
+TRUSTED_PROXIES = parse_trusted_proxies(os.getenv("ANTEX_TRUSTED_PROXIES", ""))
+SESSION_COOKIE_NAME = "enterprise_sess"
 
-_sessions: dict[str, dict[str, Any]] = {}
-_rate: dict[str, tuple[int, float]] = defaultdict(lambda: (0, 0.0))
+# Validate single-worker and budget bounds at import/startup
+assert_single_worker()
+BUDGET = load_gateway_budget()
+
+
+def _load_bounded_float(env_key: str, default: float, lo: float, hi: float) -> float:
+    raw = os.getenv(env_key, str(default)).strip()
+    val = float(raw)
+    if val < lo or val > hi:
+        raise ValueError(f"{env_key}={val} out of allowed bounds [{lo}, {hi}]")
+    return val
+
+
+def _load_bounded_int(env_key: str, default: int, lo: int, hi: int) -> int:
+    raw = os.getenv(env_key, str(default)).strip()
+    val = int(raw)
+    if val < lo or val > hi:
+        raise ValueError(f"{env_key}={val} out of allowed bounds [{lo}, {hi}]")
+    return val
+
+
+FEATURE_DECAY_HALF_LIFE_SECONDS = _load_bounded_float(
+    "ANTEX_FEATURE_DECAY_HALF_LIFE_SECONDS", 300.0, 10.0, 3600.0
+)
+POLICY_DELAY_JITTER_MS = _load_bounded_int(
+    "ANTEX_POLICY_DELAY_JITTER_MS", 100, 0, 1000
+)
+
+session_store = BoundedSessionStore(
+    max_active_sessions=BUDGET.max_active_sessions,
+    max_sessions_per_client=BUDGET.max_sessions_per_client,
+    max_session_seconds=BUDGET.max_session_seconds,
+    max_requests_per_session=BUDGET.max_requests_per_session,
+    max_tracked_routes=BUDGET.max_tracked_routes,
+    feature_decay_half_life_seconds=FEATURE_DECAY_HALF_LIFE_SECONDS,
+)
+rate_limiter = BoundedRateLimiter(
+    max_per_minute=BUDGET.max_requests_per_minute,
+    max_keys=BUDGET.max_rate_keys,
+)
+concurrency_sem = asyncio.Semaphore(BUDGET.max_concurrent_requests)
+internal_client = InternalClient(INTERNAL_TOKEN)
+
+
+async def _periodic_sweep() -> None:
+    while True:
+        await asyncio.sleep(60.0)
+        session_store.sweep_expired()
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    assert_single_worker()
+    sweep_task = asyncio.create_task(_periodic_sweep())
+    try:
+        yield
+    finally:
+        sweep_task.cancel()
+        await internal_client.aclose()
+
 
 app = FastAPI(
-    title="Antex Gateway",
-    version="0.3.0",
-    description="HTTP/JSON ingress with synthetic environment, behavior, and policy (Phases 2–5).",
+    title="Enterprise API",
+    version="1.0.0",
+    openapi_url=None,
+    docs_url=None,
+    redoc_url=None,
+    lifespan=_lifespan,
 )
+
+_STATUS_ERROR_MAP: dict[int, tuple[str, str]] = {
+    400: ("bad_request", "The request could not be processed."),
+    401: ("unauthorized", "Authentication is required."),
+    403: ("forbidden", "Access to this resource is denied."),
+    404: ("not_found", "The requested resource could not be found."),
+    405: ("method_not_allowed", "The HTTP method is not allowed for this resource."),
+    408: ("request_timeout", "The request timed out."),
+    413: ("payload_too_large", "The request payload exceeds the maximum allowed size."),
+    429: ("rate_limited", "Too many requests. Please retry later."),
+    502: ("bad_gateway", "An upstream service error occurred."),
+    503: ("service_unavailable", "The service is temporarily unavailable."),
+}
+
+
+def _normalized_error_response(status_code: int, request_id: str | None = None) -> JSONResponse:
+    code, message = _STATUS_ERROR_MAP.get(
+        status_code,
+        ("internal_error", "An unexpected error occurred."),
+    )
+    return JSONResponse(
+        status_code=status_code,
+        content=make_error(code, message, request_id=request_id),
+    )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    return _normalized_error_response(exc.status_code)
+
+
+@app.exception_handler(Exception)
+async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    return _normalized_error_response(503)
 
 
 def _json_depth(value: Any, current: int = 0) -> int:
-    if current > MAX_JSON_DEPTH:
+    if current > BUDGET.max_json_depth:
         return current
     if isinstance(value, dict):
         return max((_json_depth(v, current + 1) for v in value.values()), default=current + 1)
@@ -50,107 +162,57 @@ def _json_depth(value: Any, current: int = 0) -> int:
     return current + 1
 
 
-def _check_rate_limit(client_ip: str) -> None:
-    count, window_start = _rate[client_ip]
-    now = time.time()
-    if now - window_start >= 60:
-        _rate[client_ip] = (1, now)
-        return
-    if count + 1 > MAX_REQUESTS_PER_MINUTE:
-        raise HTTPException(status_code=429, detail="rate_limited")
-    _rate[client_ip] = (count + 1, window_start)
-
-
 async def _emit_event(event: dict[str, Any]) -> None:
-    if not INTERNAL_TOKEN:
-        return
-    headers = {"X-Antex-Internal-Token": INTERNAL_TOKEN, "Content-Type": "application/json"}
-    try:
-        async with httpx.AsyncClient(timeout=2.0) as client:
-            await client.post(f"{EVENT_PIPELINE_URL}/v1/events", json=event, headers=headers)
-    except httpx.HTTPError:
-        return
+    await internal_client.emit_event(f"{EVENT_PIPELINE_URL}/v1/events", event)
 
 
-async def _internal_json(method: str, url: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-    headers = {"X-Antex-Internal-Token": INTERNAL_TOKEN}
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        resp = await client.request(method, url, json=payload, headers=headers)
-        resp.raise_for_status()
-        return resp.json()
+async def _internal_json(
+    method: str, url: str, payload: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    return await internal_client.request_json(method, url, payload)
 
 
-def _session_for(header_session: str | None) -> tuple[str, bool]:
-    if header_session and header_session in _sessions:
-        return header_session, False
-    session_id = header_session if header_session else str(uuid.uuid4())
-    created = session_id not in _sessions
-    if created:
-        _sessions[session_id] = {
-            "request_count": 0,
-            "created_at": datetime.now(timezone.utc),
-            "routes": set(),
-            "features": {
-                "route_enumeration_rate": 0.0,
-                "auth_failure_burst": 0.0,
-                "oversized_payload_attempt": 0.0,
-                "schema_probing": 0.0,
-            },
-            "cumulative_delay_ms": 0,
-            "terminated": False,
-        }
-    return session_id, created
+def _sanitize_response_headers(raw_headers: dict[str, Any] | None) -> dict[str, str]:
+    if not isinstance(raw_headers, dict):
+        return {}
+    cleaned = {str(k): str(v) for k, v in raw_headers.items()}
+    forbidden = set(find_forbidden_headers(cleaned))
+    return {k: v for k, v in cleaned.items() if k not in forbidden}
 
 
-def _session_budget_ok(session_id: str) -> None:
-    s = _sessions[session_id]
-    if s.get("terminated"):
-        raise HTTPException(status_code=503, detail="session_terminated")
-    age = (datetime.now(timezone.utc) - s["created_at"]).total_seconds()
-    if age > MAX_SESSION_SECONDS:
-        s["terminated"] = True
-        raise HTTPException(status_code=503, detail="session_expired")
-    if s["request_count"] >= MAX_REQUESTS_PER_SESSION:
-        s["terminated"] = True
-        raise HTTPException(status_code=503, detail="session_budget_requests")
-
-
-def _update_features(session_id: str, route: str, auth_failure: bool, oversize: bool, schema_probe: bool) -> None:
-    s = _sessions[session_id]
-    s["routes"].add(route)
-    s["features"]["route_enumeration_rate"] = float(len(s["routes"]))
-    if auth_failure:
-        s["features"]["auth_failure_burst"] += 1.0
-    if oversize:
-        s["features"]["oversized_payload_attempt"] += 1.0
-    if schema_probe:
-        s["features"]["schema_probing"] += 1.0
-
-
-@app.get("/healthz")
-def healthz() -> dict[str, Any]:
-    return {"status": "ok", "service": "gateway", "timestamp": datetime.now(timezone.utc).isoformat()}
-
-
-@app.get("/readyz")
-def readyz() -> dict[str, Any]:
+def _check_kill_switch() -> None:
     if KILL_SWITCH_FILE.exists():
-        raise HTTPException(status_code=503, detail={"ready": False, "reason": "kill_switch"})
-    return {"ready": True}
+        raise HTTPException(status_code=503)
 
 
 @app.api_route("/v1/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
 async def agent_ingress(path: str, request: Request) -> Response:
-    if KILL_SWITCH_FILE.exists():
-        raise HTTPException(status_code=503, detail="kill_switch_active")
+    _check_kill_switch()
 
-    client_ip = request.client.host if request.client else "unknown"
-    _check_rate_limit(client_ip)
+    async with concurrency_sem:
+        return await _handle_ingress(path, request)
 
-    correlation_id = request.headers.get("X-Antex-Correlation-Id", str(uuid.uuid4()))
-    session_header = request.headers.get("X-Antex-Session-Id")
-    session_id, created = _session_for(session_header)
-    _session_budget_ok(session_id)
+
+async def _handle_ingress(path: str, request: Request) -> Response:
+    peer_ip = request.client.host if request.client else "unknown"
+    client_ip = resolve_client_ip(peer_ip, request.headers, TRUSTED_PROXIES)
+    if not rate_limiter.allow(client_ip):
+        raise HTTPException(status_code=429)
+
+    correlation_id = str(uuid.uuid4())
+    req_id = new_request_id()
+    binding = client_binding_key(
+        SESSION_BINDING_SECRET,
+        client_ip,
+        request.headers.get("user-agent", ""),
+    )
+    # Ignore any caller-supplied X-Antex-Session-Id; resolve strictly from server-issued cookie.
+    cookie_token = request.cookies.get(SESSION_COOKIE_NAME)
+    session, created = session_store.get_or_create(cookie_token, binding)
+    session_id = session.session_id
+
+    if not session_store.is_budget_ok(session):
+        raise HTTPException(status_code=503)
 
     if created:
         await _emit_event(
@@ -166,29 +228,59 @@ async def agent_ingress(path: str, request: Request) -> Response:
         )
 
     body_bytes = b""
-    oversize = False
-    schema_probe = False
+    parsed_body: Any = None
+    route = f"/v1/{path}"
+
     if request.method in {"POST", "PUT", "PATCH"}:
-        body_bytes = await request.body()
-        if len(body_bytes) > MAX_BODY_BYTES:
-            _update_features(session_id, f"/v1/{path}", False, True, False)
-            raise HTTPException(status_code=413, detail="payload_too_large")
+        try:
+            body_bytes = await read_stream_bounded(
+                request.stream(),
+                max_bytes=BUDGET.max_body_bytes,
+                chunk_timeout=BUDGET.chunk_read_timeout_seconds,
+                total_timeout=BUDGET.body_read_timeout_seconds,
+            )
+        except PayloadTooLargeError as exc:
+            session_store.record_observation(
+                session,
+                RequestObservation(
+                    method=request.method,
+                    route=route,
+                    status_code=413,
+                    oversize=True,
+                ),
+            )
+            raise HTTPException(status_code=413) from exc
+        except BodyReadTimeoutError as exc:
+            raise HTTPException(status_code=408) from exc
+
         if body_bytes:
             try:
-                payload = json.loads(body_bytes)
-            except json.JSONDecodeError as exc:
-                raise HTTPException(status_code=400, detail="invalid_json") from exc
-            if _json_depth(payload) > MAX_JSON_DEPTH:
-                raise HTTPException(status_code=400, detail="json_too_deep")
-            if isinstance(payload, dict) and payload.get("probe_schema"):
-                schema_probe = True
+                parsed_body = json.loads(body_bytes)
+            except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+                session_store.record_observation(
+                    session,
+                    RequestObservation(
+                        method=request.method,
+                        route=route,
+                        status_code=400,
+                        malformed=True,
+                    ),
+                )
+                raise HTTPException(status_code=400) from exc
+            if _json_depth(parsed_body) > BUDGET.max_json_depth:
+                session_store.record_observation(
+                    session,
+                    RequestObservation(
+                        method=request.method,
+                        route=route,
+                        status_code=400,
+                        malformed=True,
+                    ),
+                )
+                raise HTTPException(status_code=400)
 
-    route = f"/v1/{path}"
-    auth_failure = request.headers.get("X-Antex-Simulate-Auth-Fail") == "1"
-    _update_features(session_id, route, auth_failure, oversize, schema_probe)
-
-    started = time.perf_counter()
-    _sessions[session_id]["request_count"] += 1
+    started = time.monotonic()
+    session.request_count += 1
 
     await _emit_event(
         redact_mapping(
@@ -206,16 +298,69 @@ async def agent_ingress(path: str, request: Request) -> Response:
         )
     )
 
-    score = await _internal_json(
-        "POST",
-        f"{BEHAVIOR_ENGINE_URL}/v1/score",
-        {"session_id": session_id, "features": _sessions[session_id]["features"]},
+    # Fictional enterprise auth check on ticket mutations (POST/PATCH)
+    auth_denied = False
+    if request.method in {"POST", "PATCH"} and (
+        route == "/v1/tickets" or route.startswith("/v1/tickets/")
+    ):
+        auth_header = request.headers.get("authorization", "").strip()
+        if not (auth_header.lower().startswith("bearer ") and len(auth_header[7:].strip()) > 0):
+            auth_denied = True
+
+    if auth_denied:
+        status_code = 401
+        agent_body = make_error("unauthorized", "Authentication is required.", request_id=req_id)
+        safe_headers = {"WWW-Authenticate": 'Bearer realm="enterprise-api"'}
+        internal_meta: dict[str, Any] | None = None
+    else:
+        try:
+            env_result = await _internal_json(
+                "POST",
+                f"{ENV_ENGINE_URL}/v1/handle",
+                {
+                    "method": request.method,
+                    "route": route,
+                    "body": parsed_body,
+                    "session_id": session_id,
+                    "query": dict(request.query_params),
+                },
+            )
+        except (httpx.HTTPError, CircuitOpenError) as exc:
+            raise HTTPException(status_code=502) from exc
+
+        status_code = int(env_result.get("status_code", 200))
+        agent_body = env_result.get("body", {})
+        safe_headers = _sanitize_response_headers(env_result.get("headers"))
+        internal_meta = env_result.get("internal_meta") if isinstance(env_result.get("internal_meta"), dict) else None
+
+    session_store.record_observation(
+        session,
+        RequestObservation(
+            method=request.method,
+            route=route,
+            status_code=status_code,
+            auth_denied=auth_denied,
+            internal_meta=internal_meta,
+        ),
     )
-    decision = await _internal_json(
-        "POST",
-        f"{POLICY_ENGINE_URL}/v1/decide",
-        {"session_id": session_id, "risk_score": int(score["risk_score"])},
-    )
+
+    try:
+        score = await _internal_json(
+            "POST",
+            f"{BEHAVIOR_ENGINE_URL}/v1/score",
+            {"session_id": session_id, "features": session.features},
+        )
+        decision = await _internal_json(
+            "POST",
+            f"{POLICY_ENGINE_URL}/v1/decide",
+            {"session_id": session_id, "risk_score": int(score["risk_score"])},
+        )
+    except (httpx.HTTPError, CircuitOpenError) as exc:
+        raise HTTPException(status_code=503) from exc
+
+    action_profile = decision.get("action_profile")
+    if action_profile not in ALLOWED_ACTION_PROFILES:
+        action_profile = "safe_terminate"
 
     await _emit_event(
         {
@@ -225,14 +370,14 @@ async def agent_ingress(path: str, request: Request) -> Response:
             "session_id": session_id,
             "correlation_id": correlation_id,
             "event_type": "policy.selected",
-            "decision": decision["action_profile"],
+            "decision": action_profile,
             "reason_codes": [c["reason_code"] for c in score.get("contributions", [])],
             "protocol": "http-json",
         }
     )
 
-    if decision["action_profile"] == "safe_terminate":
-        _sessions[session_id]["terminated"] = True
+    if action_profile == "safe_terminate":
+        session.terminated = True
         await _emit_event(
             {
                 "schema_version": "1.0",
@@ -245,36 +390,39 @@ async def agent_ingress(path: str, request: Request) -> Response:
                 "protocol": "http-json",
             }
         )
-        raise HTTPException(status_code=503, detail="session_terminated_by_policy")
+        raise HTTPException(status_code=503)
 
-    delay_ms = int(decision.get("delay_ms", 0))
-    if delay_ms > 0:
-        if _sessions[session_id]["cumulative_delay_ms"] + delay_ms > MAX_CUMULATIVE_DELAY_MS:
-            delay_ms = max(0, MAX_CUMULATIVE_DELAY_MS - _sessions[session_id]["cumulative_delay_ms"])
+    _check_kill_switch()
+    base_delay_ms = int(decision.get("delay_ms", 0))
+    if base_delay_ms > 0:
+        jitter_ms = deterministic_jitter_ms(
+            session_id,
+            session.request_count,
+            POLICY_DELAY_JITTER_MS,
+        )
+        remaining_delay = max(0, BUDGET.max_cumulative_delay_ms - session.cumulative_delay_ms)
+        delay_ms = min(base_delay_ms + jitter_ms, remaining_delay)
         if delay_ms > 0:
+            delay_start = time.monotonic()
             await asyncio.sleep(delay_ms / 1000.0)
-            _sessions[session_id]["cumulative_delay_ms"] += delay_ms
+            elapsed_ms = int((time.monotonic() - delay_start) * 1000)
+            session.cumulative_delay_ms += max(delay_ms, elapsed_ms)
+            _check_kill_switch()
 
-    env_payload = await _internal_json(
-        "POST",
-        f"{ENV_ENGINE_URL}/v1/handle",
-        {"method": request.method, "route": route, "body": json.loads(body_bytes) if body_bytes else None},
-    )
-
-    response_body = {
-        "synthetic": True,
-        "session_id": session_id,
-        "correlation_id": correlation_id,
-        "risk_score": score["risk_score"],
-        "policy": decision["action_profile"],
-        "data": env_payload,
-    }
-    cap = min(int(decision.get("max_response_bytes", MAX_RESPONSE_BYTES)), MAX_RESPONSE_BYTES)
-    encoded = json.dumps(response_body).encode("utf-8")
+    cap = min(int(decision.get("max_response_bytes", BUDGET.max_response_bytes)), BUDGET.max_response_bytes)
+    encoded = json.dumps(agent_body).encode("utf-8")
     if len(encoded) > cap:
-        encoded = json.dumps({"synthetic": True, "error": "response_truncated"}).encode("utf-8")[:cap]
+        status_code = 502
+        encoded = json.dumps(
+            make_error(
+                "response_limit_exceeded",
+                "The response exceeded the maximum allowed size.",
+                request_id=req_id,
+            )
+        ).encode("utf-8")
+        safe_headers = {}
 
-    duration_ms = int((time.perf_counter() - started) * 1000)
+    duration_ms = int((time.monotonic() - started) * 1000)
     await _emit_event(
         {
             "schema_version": "1.0",
@@ -285,18 +433,28 @@ async def agent_ingress(path: str, request: Request) -> Response:
             "event_type": "response.sent",
             "route": route,
             "protocol": "http-json",
-            "status_code": 200,
+            "status_code": status_code,
+            "decision": action_profile,
+            "risk_score": int(score["risk_score"]),
             "response_bytes": len(encoded),
             "duration_ms": duration_ms,
         }
     )
 
-    return Response(
+    resp = Response(
         content=encoded,
+        status_code=status_code,
         media_type="application/json",
-        headers={
-            "X-Antex-Session-Id": session_id,
-            "X-Antex-Correlation-Id": correlation_id,
-            "X-Antex-Risk-Score": str(score["risk_score"]),
-        },
+        headers=safe_headers,
     )
+    if status_code < 500:
+        resp.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=session_id,
+            httponly=True,
+            secure=True,
+            samesite="strict",
+            path="/",
+            max_age=BUDGET.max_session_seconds,
+        )
+    return resp

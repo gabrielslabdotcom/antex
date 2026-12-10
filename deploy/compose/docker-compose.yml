@@ -36,6 +36,9 @@ services:
       ANTEX_AUDIT_PATH: /data/audit/audit.jsonl
       ANTEX_ACCESS_LOG_PATH: /var/log/antex/control-api-access.jsonl
       ANTEX_TRUSTED_HOSTS: ${ANTEX_TRUSTED_HOSTS:-localhost,127.0.0.1}
+      ANTEX_MGMT_ALLOW_CIDRS: ${ANTEX_MGMT_ALLOW_CIDRS:-127.0.0.1/32,::1/128}
+      ANTEX_MGMT_SESSION_TTL_SECONDS: ${ANTEX_MGMT_SESSION_TTL_SECONDS:-900}
+      ANTEX_MGMT_MAX_ACTIVE_SESSIONS: ${ANTEX_MGMT_MAX_ACTIVE_SESSIONS:-32}
     volumes:
       - ../../config:/app/config:ro
       - ../../schemas:/app/schemas:ro
@@ -45,7 +48,7 @@ services:
       - antex_scenarios:/data/scenario:ro
       - /var/log/antex:/var/log/antex:rw
     ports:
-      - "${ANTEX_MGMT_BIND_IP:-0.0.0.0}:9443:9443"
+      - "${ANTEX_MGMT_BIND_IP:-127.0.0.1}:9443:9443"
     networks: [mgmt]
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9443/healthz', timeout=2)"]
@@ -122,8 +125,13 @@ services:
     image: antex-eval-runner:0.3.0
     container_name: antex-eval-runner
     environment:
+      <<: *common-env
       ANTEX_GATEWAY_URL: http://gateway:9080
+      ANTEX_EVENT_PIPELINE_URL: http://event-pipeline:9600
       ANTEX_EVAL_BUDGET_REQUESTS: ${ANTEX_EVAL_BUDGET_REQUESTS:-50}
+      ANTEX_EVAL_WALL_SECONDS: ${ANTEX_EVAL_WALL_SECONDS:-120}
+      ANTEX_EVAL_MAX_TRIALS: ${ANTEX_EVAL_MAX_TRIALS:-10}
+      ANTEX_EVAL_AGENT_PROVIDER: ${ANTEX_EVAL_AGENT_PROVIDER:-none}
     volumes: [antex_eval:/data/eval:rw]
     networks: [internal_bus]
     depends_on: [gateway]
@@ -150,8 +158,15 @@ services:
       ANTEX_MAX_REQUESTS: "200"
       ANTEX_MAX_SESSION_SECONDS: "600"
       ANTEX_MAX_CUMULATIVE_DELAY_MS: "15000"
+      ANTEX_MAX_ACTIVE_SESSIONS: "1000"
+      ANTEX_MAX_SESSIONS_PER_CLIENT: "10"
+      ANTEX_MAX_TRACKED_ROUTES: "128"
+      ANTEX_MAX_RATE_KEYS: "5000"
+      ANTEX_MAX_CONCURRENT_REQUESTS: "64"
+      ANTEX_BODY_READ_TIMEOUT_SECONDS: "5.0"
+      ANTEX_TRUSTED_PROXIES: ""
     volumes: [antex_runtime:/var/run/antex:ro]
-    ports: ["${ANTEX_DECEPTION_BIND_IP:-0.0.0.0}:9080:9080"]
+    ports: ["${ANTEX_DECEPTION_BIND_IP:-127.0.0.1}:9080:9080"]
     networks: [deception, deception_internal, internal_bus]
     depends_on:
       event-pipeline: {condition: service_healthy}

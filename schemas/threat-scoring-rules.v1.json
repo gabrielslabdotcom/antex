@@ -57,7 +57,8 @@
               "parameter_fuzzing",
               "schema_probing",
               "oversized_payload_attempt",
-              "session_id_tampering"
+              "session_id_tampering",
+              "malformed_request_count"
             ]
           },
           "threshold": {

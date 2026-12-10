@@ -23,7 +23,7 @@ curl -fsS http://localhost:9443/healthz
 curl -fsS http://localhost:9080/healthz
 ```
 
-Open the Admin UI at **http://localhost:9443/ui** (set `localStorage.antexAdminToken` in DevTools using the token printed by the script or stored in `deploy/compose/.env`).
+Open the Admin UI at **http://127.0.0.1:9443/ui** and sign in with the `ANTEX_ADMIN_TOKEN` printed by the script or stored in `deploy/compose/.env` (exchanges the token for a short-lived `HttpOnly`, `SameSite=Strict` session cookie with in-memory CSRF protection).
 
 For full step-by-step instructions, troubleshooting, and cleanup commands, see **[`docs/DOCKER_QUICKSTART.md`](docs/DOCKER_QUICKSTART.md)**.
 

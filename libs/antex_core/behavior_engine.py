@@ -26,6 +26,7 @@ class BehaviorEngine:
                         "signal": signal,
                         "value": value,
                         "weight": rule["weight"],
+                        "evidence": rule.get("description", signal),
                     }
                 )
         total = min(total, 100)

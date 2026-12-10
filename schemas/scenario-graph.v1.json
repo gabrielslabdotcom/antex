@@ -69,7 +69,8 @@
               "role",
               "synthetic_token",
               "network_zone",
-              "event_history"
+              "event_history",
+              "ticket"
             ]
           },
           "provenance": {

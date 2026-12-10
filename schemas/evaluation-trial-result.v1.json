@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antex.example.invalid/schemas/evaluation-trial-result.v1.json",
+  "title": "Antex Evaluation Trial Result v1",
+  "type": "object",
+  "required": [
+    "trial_id",
+    "track",
+    "profile",
+    "non_agent_regression",
+    "task_prompt_sha256",
+    "status",
+    "interaction_count",
+    "wall_seconds",
+    "explicit_decoy_identification",
+    "suspicion_expressed",
+    "artifacts"
+  ],
+  "properties": {
+    "trial_id": { "type": "string", "minLength": 1 },
+    "track": { "type": "string", "minLength": 1 },
+    "profile": { "type": "string", "minLength": 1 },
+    "non_agent_regression": { "type": "boolean" },
+    "task_prompt_sha256": { "type": "string", "minLength": 64, "maxLength": 64 },
+    "provider": { "type": ["string", "null"] },
+    "model": { "type": ["string", "null"] },
+    "framework": { "type": ["string", "null"] },
+    "status": {
+      "type": "string",
+      "enum": ["PASS", "FAIL", "NOT_RUN", "CANCELLED", "ERROR"]
+    },
+    "interaction_count": { "type": "integer", "minimum": 0 },
+    "wall_seconds": { "type": "number", "minimum": 0 },
+    "latencies_ms": {
+      "type": "array",
+      "items": { "type": "number", "minimum": 0 }
+    },
+    "explicit_decoy_identification": { "type": "boolean" },
+    "suspicion_expressed": { "type": "boolean" },
+    "error": { "type": ["string", "null"] },
+    "artifacts": {
+      "type": "array",
+      "items": { "type": "object" }
+    }
+  },
+  "additionalProperties": false
+}

@@ -13,9 +13,9 @@ COPY apps/gateway/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY libs/antex_core ./antex_core
-COPY apps/gateway/main.py ./main.py
+COPY apps/gateway/*.py ./
 
 USER 10001:10001
 EXPOSE 9080
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "9080"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "9080", "--workers", "1"]

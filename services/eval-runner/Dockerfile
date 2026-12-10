@@ -1,7 +1,13 @@
 FROM python:3.12-slim
 WORKDIR /app
 RUN groupadd -g 10001 antex && useradd -u 10001 -g antex -s /usr/sbin/nologin -M antex
+COPY libs/antex_core ./libs/antex_core
+COPY schemas ./schemas
+COPY services/eval-runner/adapters ./adapters
+COPY services/eval-runner/corpus ./corpus
+COPY services/eval-runner/harness.py ./harness.py
 COPY services/eval-runner/main.py ./main.py
+ENV PYTHONPATH=/app:/app/libs
 RUN mkdir -p /data/eval && chown antex:antex /data/eval
 USER 10001:10001
 CMD ["python3", "main.py"]

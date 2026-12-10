@@ -7,33 +7,81 @@
     body { font-family: system-ui, sans-serif; margin: 2rem; max-width: 960px; }
     section { margin-bottom: 2rem; padding: 1rem; border: 1px solid #ccc; border-radius: 8px; }
     code { background: #f4f4f4; padding: 2px 6px; }
+    input, button { padding: 0.4rem 0.6rem; margin-right: 0.5rem; }
   </style>
 </head>
 <body>
   <h1>Antex Operations Console</h1>
-  <p>Management UI (Phase 7). Prefer setting <code>localStorage.antexAdminToken</code> only for this lab session; clear it after testing.</p>
+  <p>Management UI (v0.4). Authenticates via short-lived server-side <code>HttpOnly</code> session cookie with in-memory CSRF protection.</p>
+
+  <section id="auth-section">
+    <h2>Operator Sign In</h2>
+    <form id="login-form">
+      <input id="admin-token-input" type="password" placeholder="Admin token" autocomplete="off" required />
+      <button type="submit">Sign In</button>
+      <button id="logout-btn" type="button" disabled>Sign Out</button>
+    </form>
+    <p id="session-status">Not signed in.</p>
+  </section>
+
   <section>
     <h2>Overview</h2>
-    <pre id="overview">Loading…</pre>
+    <pre id="overview">Sign in to view overview.</pre>
   </section>
+
   <section>
     <h2>Active Scenario</h2>
     <pre id="scenario">—</pre>
   </section>
+
   <script>
-    const token = localStorage.getItem('antexAdminToken') || '';
-    async function load() {
-      const h = token ? { 'X-Antex-Admin-Token': token } : {};
-      try {
-        const r = await fetch('/v1/ops/overview', { headers: h });
-        document.getElementById('overview').textContent = await r.text();
-        const s = await fetch('/v1/ops/scenario', { headers: h });
-        document.getElementById('scenario').textContent = await s.text();
-      } catch (e) {
-        document.getElementById('overview').textContent = 'Set admin token in localStorage key antexAdminToken';
+    let csrfToken = '';
+
+    async function loadOps() {
+      const r = await fetch('/v1/ops/overview', { credentials: 'include' });
+      if (!r.ok) {
+        document.getElementById('overview').textContent = 'Sign in required (' + r.status + ')';
+        return;
       }
+      document.getElementById('overview').textContent = await r.text();
+      const s = await fetch('/v1/ops/scenario', { credentials: 'include' });
+      document.getElementById('scenario').textContent = await s.text();
     }
-    load();
+
+    document.getElementById('login-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const input = document.getElementById('admin-token-input');
+      const rawToken = input.value.trim();
+      input.value = '';
+      const resp = await fetch('/v1/auth/session', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ admin_token: rawToken }),
+      });
+      if (!resp.ok) {
+        document.getElementById('session-status').textContent = 'Authentication failed (' + resp.status + ')';
+        return;
+      }
+      const data = await resp.json();
+      csrfToken = data.csrf_token || '';
+      document.getElementById('logout-btn').disabled = false;
+      document.getElementById('session-status').textContent = 'Signed in (expires ' + data.expires_at + ')';
+      await loadOps();
+    });
+
+    document.getElementById('logout-btn').addEventListener('click', async () => {
+      await fetch('/v1/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+        headers: csrfToken ? { 'X-Antex-Csrf-Token': csrfToken } : {},
+      });
+      csrfToken = '';
+      document.getElementById('logout-btn').disabled = true;
+      document.getElementById('session-status').textContent = 'Signed out.';
+      document.getElementById('overview').textContent = 'Sign in to view overview.';
+      document.getElementById('scenario').textContent = '—';
+    });
   </script>
 </body>
 </html>

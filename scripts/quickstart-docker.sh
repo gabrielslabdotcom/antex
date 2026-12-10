@@ -48,12 +48,12 @@ cat <<EOF
 [antex] Antex is starting up!
 
   Verify health:
-    curl -fsS http://localhost:9443/healthz
-    curl -fsS http://localhost:9080/healthz
+    curl -fsS http://127.0.0.1:9443/healthz
+    curl -fsS http://127.0.0.1:9080/v1/users
 
   Admin UI:
-    http://localhost:9443/ui
-    (In browser DevTools console, set: localStorage.antexAdminToken = "${ADMIN_TOKEN}")
+    http://127.0.0.1:9443/ui
+    (Sign in with ANTEX_ADMIN_TOKEN in the UI form; uses HttpOnly session cookie + CSRF)
 
   Admin token (stored in deploy/compose/.env):
     ANTEX_ADMIN_TOKEN=${ADMIN_TOKEN}

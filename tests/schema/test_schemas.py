@@ -13,6 +13,7 @@ EXPECTED_SCHEMAS = [
     "scenario-graph.v1.json",
     "engagement-policy.v1.json",
     "threat-scoring-rules.v1.json",
+    "evaluation-manifest.v1.json",
 ]
 
 

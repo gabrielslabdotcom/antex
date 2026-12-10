@@ -18,7 +18,7 @@
       "observable_signal": "auth_failure_burst",
       "threshold": 3,
       "weight": 30,
-      "description": "Repeated authentication failures"
+      "description": "Repeated authentication failures on protected enterprise endpoints"
     },
     {
       "rule_id": "R003",
@@ -30,11 +30,19 @@
     },
     {
       "rule_id": "R004",
-      "reason_code": "SCHEMA_PROBE",
-      "observable_signal": "schema_probing",
+      "reason_code": "PARAMETER_FUZZ",
+      "observable_signal": "parameter_fuzzing",
+      "threshold": 3,
+      "weight": 20,
+      "description": "Repeated invalid object references or method anomalies"
+    },
+    {
+      "rule_id": "R005",
+      "reason_code": "MALFORMED_REQUEST_BURST",
+      "observable_signal": "malformed_request_count",
       "threshold": 2,
       "weight": 15,
-      "description": "Frequent schema or metadata probing"
+      "description": "Repeated malformed JSON or excessive nesting depth"
     }
   ]
 }

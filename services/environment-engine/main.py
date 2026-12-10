@@ -1,3 +1,4 @@
+import dataclasses
 import os
 import pathlib
 from typing import Any
@@ -25,6 +26,8 @@ class HandleRequest(BaseModel):
     method: str
     route: str
     body: dict[str, Any] | None = None
+    session_id: str | None = None
+    query: dict[str, str] | None = None
 
 
 @app.get("/healthz")
@@ -57,4 +60,11 @@ def handle(
     x_antex_internal_token: str | None = Header(default=None),
 ) -> dict[str, Any]:
     _auth(x_antex_internal_token)
-    return catalog.resolve_route(req.method.upper(), req.route)
+    result = catalog.resolve_route(
+        req.method.upper(),
+        req.route,
+        session_id=req.session_id,
+        query=req.query,
+        body=req.body,
+    )
+    return dataclasses.asdict(result)

@@ -40,6 +40,14 @@ class TestComposeHardening(unittest.TestCase):
             df = (ROOT / "apps" / svc / "Dockerfile").read_text(encoding="utf-8")
             self.assertIn("USER 10001:10001", df, f"{svc} Dockerfile must set non-root USER")
 
+    def test_loopback_bind_defaults_and_mgmt_isolation(self) -> None:
+        self.assertIn("${ANTEX_MGMT_BIND_IP:-127.0.0.1}:9443:9443", self.text)
+        self.assertIn("${ANTEX_DECEPTION_BIND_IP:-127.0.0.1}:9080:9080", self.text)
+        self.assertNotIn(":-0.0.0.0}:9443", self.text)
+        self.assertNotIn(":-0.0.0.0}:9080", self.text)
+        gateway_section = self.text.split("  gateway:", 1)[1].split("networks:", 1)[0]
+        self.assertNotIn("mgmt", gateway_section)
+
 
 if __name__ == "__main__":
     unittest.main()

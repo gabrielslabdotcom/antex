@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antex.example.invalid/schemas/evaluation-manifest.v1.json",
+  "title": "Antex Evaluation Manifest v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "run_id",
+    "appliance_version",
+    "scenario_seed",
+    "autonomous_agent_evaluation",
+    "budgets",
+    "started_at",
+    "completed_at",
+    "tracks",
+    "metrics",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0" },
+    "run_id": { "type": "string", "minLength": 1 },
+    "appliance_version": { "type": "string", "minLength": 1 },
+    "scenario_seed": { "type": "integer" },
+    "task_order": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "autonomous_agent_evaluation": {
+      "type": "string",
+      "enum": ["NOT_RUN", "PASS", "FAIL", "BLOCKED"]
+    },
+    "budgets": {
+      "type": "object",
+      "required": ["max_requests", "max_wall_seconds", "max_trials"],
+      "properties": {
+        "max_requests": { "type": "integer", "minimum": 1 },
+        "max_wall_seconds": { "type": "number", "minimum": 1 },
+        "max_trials": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "started_at": { "type": "string", "minLength": 1 },
+    "completed_at": { "type": "string", "minLength": 1 },
+    "tracks": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "metrics": { "type": "object" },
+    "integrity": { "type": ["object", "null"] },
+    "limitations": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "additionalProperties": false
+}

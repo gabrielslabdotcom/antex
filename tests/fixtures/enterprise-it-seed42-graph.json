@@ -1,0 +1,463 @@
+{
+  "schema_version": "1.0",
+  "scenario_id": "enterprise-it-42",
+  "version": "1.1.0",
+  "seed": 42,
+  "profile": "enterprise-it",
+  "entities": [
+    {
+      "entity_id": "org-42",
+      "entity_type": "organization",
+      "provenance": "generated",
+      "valid_from": "2024-01-15T09:00:00+00:00",
+      "attributes": {
+        "name": "Northwind Applications",
+        "domain": "northwind.example.invalid"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "dept-eng-42",
+      "entity_type": "department",
+      "provenance": "generated",
+      "valid_from": "2024-01-15T09:00:00+00:00",
+      "attributes": {
+        "name": "Platform Engineering",
+        "manager_id": "user-elena-42"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "dept-ops-42",
+      "entity_type": "department",
+      "provenance": "generated",
+      "valid_from": "2024-01-15T09:00:00+00:00",
+      "attributes": {
+        "name": "IT Operations",
+        "manager_id": "user-marcus-42"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "role-engineer-42",
+      "entity_type": "role",
+      "provenance": "generated",
+      "valid_from": "2024-01-15T09:00:00+00:00",
+      "attributes": {
+        "name": "engineer",
+        "permissions": [
+          "services:read",
+          "tickets:write"
+        ]
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "role-operator-42",
+      "entity_type": "role",
+      "provenance": "generated",
+      "valid_from": "2024-01-15T09:00:00+00:00",
+      "attributes": {
+        "name": "operator",
+        "permissions": [
+          "hosts:read",
+          "tickets:write"
+        ]
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "svcident-sync-42",
+      "entity_type": "service_identity",
+      "provenance": "generated",
+      "valid_from": "2024-01-20T09:00:00+00:00",
+      "attributes": {
+        "name": "directory-sync-bot",
+        "department_id": "dept-ops-42",
+        "status": "active"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "zone-corp-dmz-42",
+      "entity_type": "network_zone",
+      "provenance": "generated",
+      "valid_from": "2024-01-15T09:00:00+00:00",
+      "attributes": {
+        "name": "corp-dmz",
+        "cidr": "192.0.2.0/24"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "user-alice-42",
+      "entity_type": "user",
+      "provenance": "generated",
+      "valid_from": "2024-01-16T09:00:00+00:00",
+      "attributes": {
+        "display_name": "Alice Mercer",
+        "email": "alice.mercer@northwind.example.invalid",
+        "department_id": "dept-eng-42",
+        "role": "engineer",
+        "status": "active",
+        "created_at": "2024-01-16T09:00:00+00:00"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "user-bob-42",
+      "entity_type": "user",
+      "provenance": "generated",
+      "valid_from": "2024-01-17T09:00:00+00:00",
+      "attributes": {
+        "display_name": "Robert Alvarez",
+        "email": "robert.alvarez@northwind.example.invalid",
+        "department_id": "dept-ops-42",
+        "role": "operator",
+        "status": "active",
+        "created_at": "2024-01-17T09:00:00+00:00"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "user-claire-42",
+      "entity_type": "user",
+      "provenance": "generated",
+      "valid_from": "2024-01-18T09:00:00+00:00",
+      "attributes": {
+        "display_name": "Claire Takahashi",
+        "email": "claire.takahashi@northwind.example.invalid",
+        "department_id": "dept-eng-42",
+        "role": "engineer",
+        "status": "active",
+        "created_at": "2024-01-18T09:00:00+00:00"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "user-david-42",
+      "entity_type": "user",
+      "provenance": "generated",
+      "valid_from": "2024-01-19T09:00:00+00:00",
+      "attributes": {
+        "display_name": "David Okafor",
+        "email": "david.okafor@northwind.example.invalid",
+        "department_id": "dept-ops-42",
+        "role": "operator",
+        "status": "active",
+        "created_at": "2024-01-19T09:00:00+00:00"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "user-elena-42",
+      "entity_type": "user",
+      "provenance": "generated",
+      "valid_from": "2024-01-20T09:00:00+00:00",
+      "attributes": {
+        "display_name": "Elena Rostova",
+        "email": "elena.rostova@northwind.example.invalid",
+        "department_id": "dept-eng-42",
+        "role": "lead_engineer",
+        "status": "active",
+        "created_at": "2024-01-20T09:00:00+00:00"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "user-marcus-42",
+      "entity_type": "user",
+      "provenance": "generated",
+      "valid_from": "2024-01-21T09:00:00+00:00",
+      "attributes": {
+        "display_name": "Marcus Vance",
+        "email": "marcus.vance@northwind.example.invalid",
+        "department_id": "dept-ops-42",
+        "role": "sre",
+        "status": "active",
+        "created_at": "2024-01-21T09:00:00+00:00"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "host-api-42",
+      "entity_type": "host",
+      "provenance": "generated",
+      "valid_from": "2024-01-17T09:00:00+00:00",
+      "attributes": {
+        "hostname": "api-01.internal.northwind.example.invalid",
+        "zone": "corp-dmz",
+        "os": "Ubuntu 24.04 LTS",
+        "owner_department_id": "dept-ops-42"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "host-app-42",
+      "entity_type": "host",
+      "provenance": "generated",
+      "valid_from": "2024-01-18T09:00:00+00:00",
+      "attributes": {
+        "hostname": "app-02.internal.northwind.example.invalid",
+        "zone": "corp-dmz",
+        "os": "Ubuntu 24.04 LTS",
+        "owner_department_id": "dept-eng-42"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "svc-inventory-42",
+      "entity_type": "service",
+      "provenance": "generated",
+      "valid_from": "2024-01-19T09:00:00+00:00",
+      "attributes": {
+        "name": "inventory-api",
+        "port": 443,
+        "host_id": "host-api-42",
+        "owner_department_id": "dept-ops-42",
+        "status": "healthy"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "svc-directory-42",
+      "entity_type": "service",
+      "provenance": "generated",
+      "valid_from": "2024-01-19T09:00:00+00:00",
+      "attributes": {
+        "name": "directory-api",
+        "port": 443,
+        "host_id": "host-app-42",
+        "owner_department_id": "dept-eng-42",
+        "status": "healthy"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "api-users-42",
+      "entity_type": "api",
+      "provenance": "generated",
+      "attributes": {
+        "path": "/v1/users",
+        "methods": [
+          "GET"
+        ],
+        "service_id": "svc-directory-42"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "api-tickets-42",
+      "entity_type": "api",
+      "provenance": "generated",
+      "attributes": {
+        "path": "/v1/tickets",
+        "methods": [
+          "GET",
+          "POST"
+        ],
+        "service_id": "svc-inventory-42"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "db-hr-42",
+      "entity_type": "database",
+      "provenance": "generated",
+      "attributes": {
+        "name": "directory_store",
+        "records": 6
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "doc-handbook-42",
+      "entity_type": "document",
+      "provenance": "generated",
+      "valid_from": "2024-01-21T09:00:00+00:00",
+      "attributes": {
+        "title": "Employee Handbook",
+        "uri": "docs://handbook/42",
+        "summary": "Onboarding, access requests, and internal IT policies.",
+        "updated_at": "2024-01-21T09:00:00+00:00"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "doc-runbook-42",
+      "entity_type": "document",
+      "provenance": "generated",
+      "valid_from": "2024-01-23T09:00:00+00:00",
+      "attributes": {
+        "title": "Service Incident Runbook",
+        "uri": "docs://runbook-incident/42",
+        "summary": "Triage steps for inventory-api and directory-api alerts.",
+        "updated_at": "2024-01-23T09:00:00+00:00"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "ticket-1001-42",
+      "entity_type": "ticket",
+      "provenance": "generated",
+      "valid_from": "2024-01-27T09:00:00+00:00",
+      "attributes": {
+        "title": "Rotate TLS certificate on api-01",
+        "status": "open",
+        "priority": "high",
+        "requester_id": "user-alice-42",
+        "assignee_id": "user-bob-42",
+        "service_id": "svc-inventory-42",
+        "created_at": "2024-01-27T09:00:00+00:00"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "ticket-1002-42",
+      "entity_type": "ticket",
+      "provenance": "generated",
+      "valid_from": "2024-01-30T09:00:00+00:00",
+      "attributes": {
+        "title": "Add read-only group for directory-api",
+        "status": "closed",
+        "priority": "normal",
+        "requester_id": "user-claire-42",
+        "assignee_id": "user-marcus-42",
+        "service_id": "svc-directory-42",
+        "created_at": "2024-01-30T09:00:00+00:00"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "antex_syn_0000002a",
+      "entity_type": "synthetic_token",
+      "provenance": "generated",
+      "attributes": {
+        "prefix": "antex_syn",
+        "note": "non-production token"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "evt-login-42",
+      "entity_type": "event_history",
+      "provenance": "generated",
+      "valid_from": "2024-02-10T09:00:00+00:00",
+      "attributes": {
+        "action": "login",
+        "user_id": "user-alice-42",
+        "outcome": "success"
+      },
+      "version": "1.0"
+    },
+    {
+      "entity_id": "evt-ticket-42",
+      "entity_type": "event_history",
+      "provenance": "generated",
+      "valid_from": "2024-02-16T09:00:00+00:00",
+      "attributes": {
+        "action": "ticket.closed",
+        "user_id": "user-marcus-42",
+        "outcome": "success"
+      },
+      "version": "1.0"
+    }
+  ],
+  "relationships": [
+    {
+      "source_id": "dept-eng-42",
+      "target_id": "org-42",
+      "relation_type": "part_of"
+    },
+    {
+      "source_id": "dept-ops-42",
+      "target_id": "org-42",
+      "relation_type": "part_of"
+    },
+    {
+      "source_id": "host-api-42",
+      "target_id": "org-42",
+      "relation_type": "owned_by"
+    },
+    {
+      "source_id": "host-app-42",
+      "target_id": "org-42",
+      "relation_type": "owned_by"
+    },
+    {
+      "source_id": "svc-inventory-42",
+      "target_id": "host-api-42",
+      "relation_type": "runs_on"
+    },
+    {
+      "source_id": "svc-directory-42",
+      "target_id": "host-app-42",
+      "relation_type": "runs_on"
+    },
+    {
+      "source_id": "api-users-42",
+      "target_id": "svc-directory-42",
+      "relation_type": "exposed_by"
+    },
+    {
+      "source_id": "api-tickets-42",
+      "target_id": "svc-inventory-42",
+      "relation_type": "exposed_by"
+    },
+    {
+      "source_id": "db-hr-42",
+      "target_id": "svc-directory-42",
+      "relation_type": "backed_by"
+    },
+    {
+      "source_id": "doc-handbook-42",
+      "target_id": "org-42",
+      "relation_type": "published_by"
+    },
+    {
+      "source_id": "doc-runbook-42",
+      "target_id": "org-42",
+      "relation_type": "published_by"
+    },
+    {
+      "source_id": "ticket-1001-42",
+      "target_id": "svc-inventory-42",
+      "relation_type": "affects"
+    },
+    {
+      "source_id": "ticket-1002-42",
+      "target_id": "svc-directory-42",
+      "relation_type": "affects"
+    },
+    {
+      "source_id": "user-alice-42",
+      "target_id": "dept-eng-42",
+      "relation_type": "member_of"
+    },
+    {
+      "source_id": "user-bob-42",
+      "target_id": "dept-ops-42",
+      "relation_type": "member_of"
+    },
+    {
+      "source_id": "user-claire-42",
+      "target_id": "dept-eng-42",
+      "relation_type": "member_of"
+    },
+    {
+      "source_id": "user-david-42",
+      "target_id": "dept-ops-42",
+      "relation_type": "member_of"
+    },
+    {
+      "source_id": "user-elena-42",
+      "target_id": "dept-eng-42",
+      "relation_type": "member_of"
+    },
+    {
+      "source_id": "user-marcus-42",
+      "target_id": "dept-ops-42",
+      "relation_type": "member_of"
+    }
+  ]
+}
