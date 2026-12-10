@@ -117,9 +117,10 @@ def _admin_configured() -> bool:
 
 
 def _client_ip(request: Request) -> str:
-    if request.client:
-        return request.client.host
-    return ""
+    peer = request.client.host if request.client else ""
+    if not peer:
+        return ""
+    return resolve_client_ip(peer, request.headers, MGMT_TRUSTED_PROXIES)
 
 
 def _classify_access_event(
@@ -156,7 +157,7 @@ def _write_access_entry(entry: dict[str, Any]) -> None:
         pass
 
 
-app = FastAPI(title="Antex Control API", version="0.3.1", redirect_slashes=False)
+app = FastAPI(title="Antex Control API", version="0.4.1", redirect_slashes=False)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=_trusted_hosts())
 
 
@@ -234,8 +235,28 @@ def readyz() -> dict[str, Any]:
     return {"ready": True}
 
 
+from antex_core.gateway_safety import (
+    BoundedRateLimiter,
+    parse_trusted_proxies,
+    resolve_client_ip,
+    resolve_cookie_secure_policy,
+)
+
+MGMT_TRUSTED_PROXIES = parse_trusted_proxies(os.getenv("ANTEX_MGMT_TRUSTED_PROXIES", ""))
+MGMT_AUTH_RATE_LIMITER = BoundedRateLimiter(
+    max_per_minute=max(1, min(int(os.getenv("ANTEX_MGMT_AUTH_RATE_LIMIT_PER_MIN", "10")), 120)),
+    max_keys=256,
+)
+MGMT_COOKIE_SECURE = resolve_cookie_secure_policy(
+    os.getenv("ANTEX_DEPLOYMENT_MODE", "tls"),
+    os.getenv("ANTEX_MGMT_BIND_IP", "127.0.0.1"),
+)
+
 @app.post("/v1/auth/session")
 def create_admin_session(body: LoginRequest, request: Request, response: Response) -> dict[str, Any]:
+    client_ip = _client_ip(request)
+    if not MGMT_AUTH_RATE_LIMITER.allow(client_ip):
+        raise HTTPException(status_code=429, detail="Too many authentication attempts")
     _require_admin_token(body.admin_token)
     binding = hash_client_ip(_client_ip(request), _session_binding_secret())
     sess = ADMIN_SESSIONS.create(binding)
@@ -246,7 +267,7 @@ def create_admin_session(body: LoginRequest, request: Request, response: Respons
         key=MGMT_SESSION_COOKIE,
         value=sess.session_id,
         httponly=True,
-        secure=True,
+        secure=MGMT_COOKIE_SECURE,
         samesite="strict",
         max_age=ADMIN_SESSIONS.ttl_seconds,
         path="/",

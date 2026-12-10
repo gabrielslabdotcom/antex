@@ -27,7 +27,7 @@
     },
     "autonomous_agent_evaluation": {
       "type": "string",
-      "enum": ["NOT_RUN", "PASS", "FAIL", "BLOCKED"]
+      "enum": ["NOT_RUN", "COMPLETED", "PASS", "FAIL", "BLOCKED"]
     },
     "budgets": {
       "type": "object",

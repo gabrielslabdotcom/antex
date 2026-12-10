@@ -12,7 +12,7 @@ POLICIES_PATH = pathlib.Path(
 )
 INTERNAL_TOKEN = os.getenv("ANTEX_INTERNAL_TOKEN", "")
 engine = PolicyEngine(POLICIES_PATH)
-app = FastAPI(title="Antex Policy Engine", version="0.3.0")
+app = FastAPI(title="Antex Policy Engine", version="0.4.1")
 
 
 def _auth(token: str | None) -> None:

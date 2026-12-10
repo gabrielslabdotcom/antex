@@ -192,3 +192,35 @@ class BoundedRateLimiter:
 
     def key_count(self) -> int:
         return len(self._buckets)
+
+
+def is_loopback_bind(bind_ip: str) -> bool:
+    raw = bind_ip.strip().lower()
+    if raw == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(raw).is_loopback
+    except ValueError:
+        return False
+
+
+def resolve_cookie_secure_policy(deployment_mode: str, bind_ip: str) -> bool:
+    """Resolve cookie Secure flag from explicit deployment mode and bind address.
+
+    - "tls": Secure=True (default; requires TLS termination in front of listener).
+    - "loopback_dev": Secure=False ONLY when bind_ip is loopback; fails closed
+      with ValueError if paired with any non-loopback bind (e.g. 0.0.0.0).
+    """
+    mode = (deployment_mode or "tls").strip().lower()
+    if mode == "tls":
+        return True
+    if mode == "loopback_dev":
+        if not is_loopback_bind(bind_ip):
+            raise ValueError(
+                f"Unsafe deployment configuration: ANTEX_DEPLOYMENT_MODE=loopback_dev "
+                f"is forbidden with non-loopback bind_ip={bind_ip!r}"
+            )
+        return False
+    raise ValueError(
+        f"Invalid ANTEX_DEPLOYMENT_MODE={deployment_mode!r}; expected 'tls' or 'loopback_dev'"
+    )

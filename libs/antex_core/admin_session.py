@@ -39,11 +39,15 @@ def parse_allow_cidrs(raw: str) -> list[IPNetwork]:
     return cidrs
 
 
-def is_ip_allowed(client_ip: str, allow_cidrs: list[IPNetwork]) -> bool:
+def is_ip_allowed(
+    client_ip: str,
+    allow_cidrs: list[IPNetwork],
+    *,
+    allow_testclient: bool = False,
+) -> bool:
     if not client_ip:
         return False
-    # FastAPI TestClient uses "testclient" as client.host
-    if client_ip == "testclient":
+    if allow_testclient and client_ip == "testclient":
         return True
     try:
         addr = ipaddress.ip_address(client_ip)

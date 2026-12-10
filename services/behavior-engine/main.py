@@ -10,7 +10,7 @@ from antex_core.behavior_engine import BehaviorEngine
 RULES_PATH = pathlib.Path(os.getenv("ANTEX_RULES_PATH", "/app/config/threat-scoring-rules.v1.json"))
 INTERNAL_TOKEN = os.getenv("ANTEX_INTERNAL_TOKEN", "")
 engine = BehaviorEngine(RULES_PATH)
-app = FastAPI(title="Antex Behavior Engine", version="0.3.0")
+app = FastAPI(title="Antex Behavior Engine", version="0.4.1")
 
 
 def _auth(token: str | None) -> None:

@@ -29,6 +29,18 @@
       "type": "string",
       "enum": ["PASS", "FAIL", "NOT_RUN", "CANCELLED", "ERROR"]
     },
+    "provider_execution_status": {
+      "type": "string",
+      "enum": ["NOT_RUN", "SUCCESS", "ERROR", "CANCELLED"]
+    },
+    "agent_task_status": {
+      "type": "string",
+      "enum": ["NOT_RUN", "COMPLETED", "INCOMPLETE", "ERROR", "CANCELLED"]
+    },
+    "attempted_requests": { "type": "integer", "minimum": 0 },
+    "executed_requests": { "type": "integer", "minimum": 0 },
+    "provider_turns": { "type": "integer", "minimum": 0 },
+    "termination_reason": { "type": ["string", "null"] },
     "interaction_count": { "type": "integer", "minimum": 0 },
     "wall_seconds": { "type": "number", "minimum": 0 },
     "latencies_ms": {

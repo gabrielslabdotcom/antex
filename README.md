@@ -1,6 +1,6 @@
 # Antex
 
-**Antex** (v0.3.0) is an independently deployable defensive virtual deception appliance that exposes believable, internally consistent synthetic enterprise infrastructure to suspicious AI-driven agents and automated clients, observes their behavior, safely influences interaction patterns within hard resource budgets, and produces tamper-evident threat intelligence.
+**Antex** (v0.4.1) is an independently deployable defensive virtual deception appliance that exposes believable, internally consistent synthetic enterprise infrastructure to suspicious AI-driven agents and automated clients, observes their behavior, safely influences interaction patterns within hard resource budgets, and produces tamper-evident threat intelligence.
 
 > **Authorized Use Only:** Antex is a defensive security tool. Deploy it **only** in networks, hosts, and lab environments that you own or are explicitly authorized to monitor. See [`docs/PRODUCT_CHARTER.md`](docs/PRODUCT_CHARTER.md) for full scope and non-goals.
 

@@ -41,7 +41,7 @@ chmod 600 .env
 cd ~/antex && bash scripts/deploy-antex.sh
 ```
 
-Update browser `localStorage.antexAdminToken` with the new **admin** token. **Do not paste tokens into chat logs.**
+Sign in again in the Admin UI using the new **admin** token (sessions are server-side and invalidated on restart). **Do not paste tokens into chat logs.**
 
 ## Tighten sudo (after autonomous build is done)
 

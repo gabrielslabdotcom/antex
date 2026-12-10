@@ -18,7 +18,7 @@ store = AppendEventStore(EVENT_PATH)
 event_schema = json.loads((SCHEMAS_DIR / "deception-event.v1.json").read_text(encoding="utf-8"))
 validator = Draft202012Validator(event_schema)
 
-app = FastAPI(title="Antex Event Pipeline", version="0.2.0")
+app = FastAPI(title="Antex Event Pipeline", version="0.4.1")
 
 
 def _auth_internal(token: str | None) -> None:

@@ -16,6 +16,8 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from antex_core.enterprise_contract import (
+    assert_agent_safe_body,
+    assert_agent_safe_headers,
     find_forbidden_headers,
     make_error,
     new_request_id,
@@ -27,6 +29,7 @@ from antex_core.gateway_safety import (
     load_gateway_budget,
     parse_trusted_proxies,
     resolve_client_ip,
+    resolve_cookie_secure_policy,
 )
 from antex_core.observable_features import RequestObservation, deterministic_jitter_ms
 from antex_core.policy_engine import ALLOWED_ACTION_PROFILES
@@ -43,6 +46,10 @@ ENV_ENGINE_URL = os.getenv("ANTEX_ENV_ENGINE_URL", "http://environment-engine:97
 BEHAVIOR_ENGINE_URL = os.getenv("ANTEX_BEHAVIOR_ENGINE_URL", "http://behavior-engine:9800")
 POLICY_ENGINE_URL = os.getenv("ANTEX_POLICY_ENGINE_URL", "http://policy-engine:9900")
 INTERNAL_TOKEN = os.getenv("ANTEX_INTERNAL_TOKEN", "")
+COOKIE_SECURE = resolve_cookie_secure_policy(
+    os.getenv("ANTEX_DEPLOYMENT_MODE", "tls"),
+    os.getenv("ANTEX_DECEPTION_BIND_IP", "127.0.0.1"),
+)
 SESSION_BINDING_SECRET = os.getenv("ANTEX_SESSION_BINDING_SECRET", INTERNAL_TOKEN)
 TRUSTED_PROXIES = parse_trusted_proxies(os.getenv("ANTEX_TRUSTED_PROXIES", ""))
 SESSION_COOKIE_NAME = "enterprise_sess"
@@ -410,8 +417,41 @@ async def _handle_ingress(path: str, request: Request) -> Response:
             _check_kill_switch()
 
     cap = min(int(decision.get("max_response_bytes", BUDGET.max_response_bytes)), BUDGET.max_response_bytes)
-    encoded = json.dumps(agent_body).encode("utf-8")
-    if len(encoded) > cap:
+    boundary_violation: str | None = None
+    try:
+        if not isinstance(agent_body, (dict, list)):
+            boundary_violation = "invalid_body_type"
+        else:
+            assert_agent_safe_body(agent_body)
+            assert_agent_safe_headers(safe_headers)
+            encoded = json.dumps(agent_body).encode("utf-8")
+    except (AssertionError, TypeError, ValueError):
+        boundary_violation = "forbidden_agent_content"
+
+    if boundary_violation is not None:
+        status_code = 502
+        safe_headers = {}
+        encoded = json.dumps(
+            make_error(
+                "upstream_unavailable",
+                "The upstream service returned an invalid response.",
+                request_id=req_id,
+            )
+        ).encode("utf-8")
+        await _emit_event(
+            {
+                "schema_version": "1.0",
+                "event_id": str(uuid.uuid4()),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "session_id": session_id,
+                "correlation_id": correlation_id,
+                "event_type": "response.boundary_violation",
+                "route": route,
+                "reason_code": boundary_violation,
+                "protocol": "http-json",
+            }
+        )
+    elif len(encoded) > cap:
         status_code = 502
         encoded = json.dumps(
             make_error(
@@ -452,7 +492,7 @@ async def _handle_ingress(path: str, request: Request) -> Response:
             key=SESSION_COOKIE_NAME,
             value=session_id,
             httponly=True,
-            secure=True,
+            secure=COOKIE_SECURE,
             samesite="strict",
             path="/",
             max_age=BUDGET.max_session_seconds,

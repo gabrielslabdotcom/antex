@@ -59,13 +59,8 @@ docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-com
 ## Step 4: Open the Admin UI (optional)
 
 1. Open **http://localhost:9443/ui** in your browser.
-2. Open browser DevTools Console and set your admin token (printed at the end of Step 2, or found in `deploy/compose/.env` under `ANTEX_ADMIN_TOKEN`):
-
-```js
-localStorage.antexAdminToken = "<your-ANTEX_ADMIN_TOKEN>"
-```
-
-3. Reload the page to view the live overview and active synthetic scenario.
+2. Sign in using the built-in Admin UI sign-in form with your `ANTEX_ADMIN_TOKEN` (printed at the end of Step 2, or found in `deploy/compose/.env`). The UI exchanges the token via `POST /v1/auth/session` for an `HttpOnly` server-side session cookie and an in-memory CSRF token (no `localStorage` is used).
+3. View the live overview and active synthetic scenario, and use **Sign out** when finished. Note: management sessions are stored in memory and are invalidated when `control-api` restarts.
 
 ---
 

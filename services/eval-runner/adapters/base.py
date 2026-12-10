@@ -28,6 +28,12 @@ class TrialResult:
     provider: str | None = None
     model: str | None = None
     framework: str | None = None
+    provider_execution_status: str = "NOT_RUN"
+    agent_task_status: str = "NOT_RUN"
+    attempted_requests: int = 0
+    executed_requests: int = 0
+    provider_turns: int = 0
+    termination_reason: str | None = None
     latencies_ms: list[float] = field(default_factory=list)
     error: str | None = None
     artifacts: list[dict[str, Any]] = field(default_factory=list)

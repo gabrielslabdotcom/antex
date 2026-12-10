@@ -20,7 +20,7 @@ services:
     build:
       context: ../..
       dockerfile: apps/control-api/Dockerfile
-    image: antex-control-api:0.3.0
+    image: antex-control-api:0.4.1
     container_name: antex-control-api
     pids_limit: 64
     environment:
@@ -61,7 +61,7 @@ services:
     build:
       context: ../..
       dockerfile: services/event-pipeline/Dockerfile
-    image: antex-event-pipeline:0.3.0
+    image: antex-event-pipeline:0.4.1
     container_name: antex-event-pipeline
     pids_limit: 128
     environment:
@@ -81,7 +81,7 @@ services:
     build:
       context: ../..
       dockerfile: services/environment-engine/Dockerfile
-    image: antex-environment-engine:0.3.0
+    image: antex-environment-engine:0.4.1
     container_name: antex-environment-engine
     environment:
       <<: *common-env
@@ -100,7 +100,7 @@ services:
     build:
       context: ../..
       dockerfile: services/behavior-engine/Dockerfile
-    image: antex-behavior-engine:0.3.0
+    image: antex-behavior-engine:0.4.1
     container_name: antex-behavior-engine
     environment: {<<: *common-env}
     networks: [internal_bus]
@@ -110,7 +110,7 @@ services:
     build:
       context: ../..
       dockerfile: services/policy-engine/Dockerfile
-    image: antex-policy-engine:0.3.0
+    image: antex-policy-engine:0.4.1
     container_name: antex-policy-engine
     environment: {<<: *common-env}
     networks: [internal_bus]
@@ -122,7 +122,7 @@ services:
     build:
       context: ../..
       dockerfile: services/eval-runner/Dockerfile
-    image: antex-eval-runner:0.3.0
+    image: antex-eval-runner:0.4.1
     container_name: antex-eval-runner
     environment:
       <<: *common-env
@@ -141,7 +141,7 @@ services:
     build:
       context: ../..
       dockerfile: apps/gateway/Dockerfile
-    image: antex-gateway:0.3.0
+    image: antex-gateway:0.4.1
     container_name: antex-gateway
     pids_limit: 64
     environment:

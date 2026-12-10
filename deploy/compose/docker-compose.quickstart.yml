@@ -1,14 +1,23 @@
 # Portable quickstart overlay for Docker Desktop (macOS/Windows) and generic Linux hosts.
 # Replaces the host /var/log/antex bind mount with a Docker-managed named volume so no root
-# directory setup is required.
+# directory setup is required, and enables explicit loopback_dev mode for plain HTTP
+# localhost session-cookie continuity (forbidden on non-loopback binds).
 #
 # Usage:
 #   docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.quickstart.yml up -d --build
 
 services:
   control-api:
+    environment:
+      ANTEX_DEPLOYMENT_MODE: loopback_dev
+      ANTEX_MGMT_BIND_IP: 127.0.0.1
     volumes:
       - antex_access_logs:/var/log/antex:rw
+
+  gateway:
+    environment:
+      ANTEX_DEPLOYMENT_MODE: loopback_dev
+      ANTEX_DECEPTION_BIND_IP: 127.0.0.1
 
 volumes:
   antex_access_logs: {}
