@@ -31,3 +31,8 @@ agent_deception_appliance_workbook/
 agent_deception_appliance_cursor_workbook.zip
 agent_deception_appliance_*.zip
 .venv-v042/
+
+# Live trial key material (directory may exist locally)
+deploy/compose/secrets/provider_api_key
+deploy/compose/secrets/*
+!deploy/compose/secrets/README.md
