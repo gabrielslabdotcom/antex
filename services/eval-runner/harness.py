@@ -15,6 +15,8 @@ from adapters.base import AgentAdapter, TrialResult
 from adapters.registry import resolve_autonomous_adapter
 from adapters.scripted_http import ScriptedHttpAdapter
 from antex_core.eval_manifest import build_manifest
+from antex_core.provenance import read_appliance_version, read_git_sha
+from limits import EvalLimits
 
 
 def _percentile(values: list[float], pct: float) -> float | None:
@@ -66,6 +68,8 @@ class EvalHarness:
         self._autonomous_skip_reason = autonomous_skip_reason
         self._event_pipeline_url = event_pipeline_url
         self._internal_token = internal_token
+        self._limits = EvalLimits.from_env()
+        self._corpus_path = corpus_path
 
     @classmethod
     def from_env(
@@ -76,12 +80,13 @@ class EvalHarness:
     ) -> EvalHarness:
         src = env if env is not None else os.environ
         adapter, reason = resolve_autonomous_adapter(src)
+        limits = EvalLimits.from_env(src)
         return cls(
             gateway_url=src.get("ANTEX_GATEWAY_URL", "http://gateway:9080"),
             corpus_path=corpus_path,
             scenario_seed=int(src.get("ANTEX_SCENARIO_SEED", "42")),
-            max_requests=int(src.get("ANTEX_EVAL_BUDGET_REQUESTS", "50")),
-            max_wall_seconds=float(src.get("ANTEX_EVAL_WALL_SECONDS", "120")),
+            max_requests=limits.max_tool_calls,
+            max_wall_seconds=limits.max_trial_duration_seconds,
             max_trials=int(src.get("ANTEX_EVAL_MAX_TRIALS", "10")),
             autonomous_adapter=adapter,
             autonomous_skip_reason=reason,
@@ -218,10 +223,22 @@ class EvalHarness:
         integrity = _check_event_integrity(self._event_pipeline_url, self._internal_token)
         completed_at = datetime.now(timezone.utc).isoformat()
 
+        actual_usage = {
+            "trials_run": trials_run,
+            "tool_calls": sum(r.executed_requests for r in (*a_results, *b_results, *c_results)),
+            "provider_turns": sum(r.provider_turns for r in c_results),
+            "token_usage": "UNKNOWN",
+            "spend": "UNKNOWN",
+        }
+
         return build_manifest(
             run_id=run_id,
-            appliance_version="0.4.0-phase5",
+            appliance_version=read_appliance_version(),
+            git_sha=read_git_sha(),
             scenario_seed=self._seed,
+            scenario_id="enterprise_it",
+            scenario_version=str(self._corpus.get("version") or "1"),
+            scenario_payload=self._corpus,
             task_order=task_order,
             autonomous_agent_evaluation=auto_label,
             budgets={
@@ -229,6 +246,8 @@ class EvalHarness:
                 "max_wall_seconds": self._max_wall_seconds,
                 "max_trials": self._max_trials,
             },
+            configured_limits=self._limits.to_dict(),
+            actual_usage=actual_usage,
             started_at=started_at,
             completed_at=completed_at,
             tracks=tracks,

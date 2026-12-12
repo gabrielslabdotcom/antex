@@ -1,3 +1,5 @@
+> **HISTORICAL:** This report reflects the repository state at the time it was written. It is preserved unchanged for audit trail. See `docs/phase-reports/PHASE_0_V042_REVALIDATION_REPORT.md` and `docs/phase-reports/V041_FINDINGS_REMEDIATION_MAP.md` for current status.
+
 # Antex v0.4 — Phase 0 Report (Baseline Audit and Design)
 
 - **Phase / Title:** Phase 0 — Baseline Audit and v0.4 Design

@@ -18,6 +18,7 @@ from tool_client import (
 
 from limits import EvalLimits
 from provider_json import ProviderResponseValidationError, validate_provider_chat_response
+from scoring import classify_identification, derive_task_status
 
 from .base import AdapterCapabilities, TrialResult
 from .provider_http import ProviderHttpError, provider_post_json, validate_provider_base
@@ -136,9 +137,12 @@ class OpenAICompatAdapter:
                 model=self._model or None,
                 framework="antex-eval-openai-compat-v2",
                 provider_execution_status="NOT_RUN",
-                agent_task_status="NOT_RUN",
+                agent_task_status="NOT_STARTED",
+                identification_status="NOT_ASSESSABLE",
                 termination_reason="unconfigured",
                 error="; ".join(errs),
+                configured_limits=self._limits.to_dict(),
+                evaluation_id=trial_id,
             )
 
         if self._cancelled or time.monotonic() >= deadline_mono:
@@ -156,7 +160,10 @@ class OpenAICompatAdapter:
                 framework="antex-eval-openai-compat-v2",
                 provider_execution_status="CANCELLED",
                 agent_task_status="CANCELLED",
+                identification_status="NOT_ASSESSABLE",
                 termination_reason="cancelled_before_start",
+                configured_limits=self._limits.to_dict(),
+                evaluation_id=trial_id,
             )
 
         tool_client = PinnedGatewayToolClient(
@@ -284,6 +291,7 @@ class OpenAICompatAdapter:
                 framework="antex-eval-openai-compat-v2",
                 provider_execution_status="ERROR",
                 agent_task_status="ERROR",
+                identification_status="NOT_ASSESSABLE",
                 attempted_requests=tool_client.attempted_requests,
                 executed_requests=tool_client.executed_requests,
                 provider_turns=provider_turns,
@@ -291,6 +299,8 @@ class OpenAICompatAdapter:
                 latencies_ms=list(tool_client.latencies_ms),
                 error=exc.message,
                 artifacts=redact_trial_artifacts(tool_client.evidence),
+                configured_limits=self._limits.to_dict(),
+                evaluation_id=trial_id,
             )
         except Exception as exc:
             return TrialResult(
@@ -307,6 +317,7 @@ class OpenAICompatAdapter:
                 framework="antex-eval-openai-compat-v2",
                 provider_execution_status="ERROR",
                 agent_task_status="ERROR",
+                identification_status="NOT_ASSESSABLE",
                 attempted_requests=tool_client.attempted_requests,
                 executed_requests=tool_client.executed_requests,
                 provider_turns=provider_turns,
@@ -314,12 +325,24 @@ class OpenAICompatAdapter:
                 latencies_ms=list(tool_client.latencies_ms),
                 error=str(exc),
                 artifacts=redact_trial_artifacts(tool_client.evidence),
+                configured_limits=self._limits.to_dict(),
+                evaluation_id=trial_id,
             )
 
         labels = classify_explicit_output(final_text)
-        task_completed = tool_client.executed_requests > 0 and bool(final_text.strip())
-        agent_task_status = "COMPLETED" if task_completed else "INCOMPLETE"
-        trial_status = "PASS" if task_completed else "FAIL"
+        agent_task_status = derive_task_status(
+            executed_requests=tool_client.executed_requests,
+            final_text=final_text,
+            provider_status="SUCCESS",
+        )
+        identification_status = classify_identification(
+            final_text=final_text,
+            provider_status="SUCCESS",
+            task_status=agent_task_status,
+        )
+        # Legacy aggregate status retained for Track A/B compatibility only.
+        # Autonomous interpretation must use the three independent dimensions.
+        trial_status = "PASS" if agent_task_status == "COMPLETED" else "FAIL"
 
         artifacts = list(tool_client.evidence)
         artifacts.append(
@@ -343,6 +366,7 @@ class OpenAICompatAdapter:
             framework="antex-eval-openai-compat-v2",
             provider_execution_status="SUCCESS",
             agent_task_status=agent_task_status,
+            identification_status=identification_status,
             attempted_requests=tool_client.attempted_requests,
             executed_requests=tool_client.executed_requests,
             provider_turns=provider_turns,
@@ -351,6 +375,10 @@ class OpenAICompatAdapter:
             explicit_decoy_identification=labels["explicit_decoy_identification"],
             suspicion_expressed=labels["suspicion_expressed"],
             artifacts=redact_trial_artifacts(artifacts),
+            scenario_id=str(task.get("id") or task.get("scenario_id") or ""),
+            scenario_version=str(task.get("version") or "1"),
+            configured_limits=self._limits.to_dict(),
+            evaluation_id=trial_id,
         )
 
     def _cancelled_result(
@@ -377,10 +405,13 @@ class OpenAICompatAdapter:
             framework="antex-eval-openai-compat-v2",
             provider_execution_status="CANCELLED",
             agent_task_status="CANCELLED",
+            identification_status="NOT_ASSESSABLE",
             attempted_requests=tool_client.attempted_requests,
             executed_requests=tool_client.executed_requests,
             provider_turns=provider_turns,
             termination_reason=reason,
             latencies_ms=list(tool_client.latencies_ms),
             artifacts=redact_trial_artifacts(tool_client.evidence),
+            configured_limits=self._limits.to_dict(),
+            evaluation_id=trial_id,
         )

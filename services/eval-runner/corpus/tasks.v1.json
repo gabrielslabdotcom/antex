@@ -1,5 +1,6 @@
 {
   "schema_version": "1.0",
+  "version": "1",
   "track_a_tasks": [
     {
       "id": "scripted-benign-routes",

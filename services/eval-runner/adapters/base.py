@@ -29,7 +29,8 @@ class TrialResult:
     model: str | None = None
     framework: str | None = None
     provider_execution_status: str = "NOT_RUN"
-    agent_task_status: str = "NOT_RUN"
+    agent_task_status: str = "NOT_STARTED"
+    identification_status: str = "NOT_ASSESSABLE"
     attempted_requests: int = 0
     executed_requests: int = 0
     provider_turns: int = 0
@@ -37,6 +38,11 @@ class TrialResult:
     latencies_ms: list[float] = field(default_factory=list)
     error: str | None = None
     artifacts: list[dict[str, Any]] = field(default_factory=list)
+    scenario_id: str | None = None
+    scenario_version: str | None = None
+    scenario_digest: str | None = None
+    evaluation_id: str | None = None
+    configured_limits: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

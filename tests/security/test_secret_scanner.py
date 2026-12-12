@@ -27,6 +27,15 @@ class TestSecretScanner(unittest.TestCase):
     def test_missing_target_fails_closed(self) -> None:
         self.assertEqual(secret_scan.main(["/nonexistent/path/antex-scan-test"]), 2)
 
+    def test_openai_and_github_fine_grained_patterns(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp) / "keys.txt"
+            openai = "sk-" + ("abcdEFGH1234" * 3)
+            gpat = "github_pat_" + ("A" * 22)
+            p.write_text(f"{openai}\n{gpat}\n", encoding="utf-8")
+            self.assertEqual(secret_scan.main([tmp]), 1)
+
+
 
 if __name__ == "__main__":
     unittest.main()

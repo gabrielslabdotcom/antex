@@ -5,6 +5,13 @@ import json
 import re
 from typing import Any
 
+from antex_core.provenance import (
+    EVALUATOR_VERSION,
+    REPORT_SCHEMA_VERSION,
+    read_appliance_version,
+    read_git_sha,
+    scenario_content_digest,
+)
 from antex_core.redaction import SECRET_PATTERNS, redact_mapping, redact_text
 
 EXTRA_SECRET_PATTERNS = [
@@ -49,7 +56,7 @@ def assert_no_secrets_in_manifest(manifest: dict[str, Any]) -> None:
 def build_manifest(
     *,
     run_id: str,
-    appliance_version: str,
+    appliance_version: str | None = None,
     scenario_seed: int,
     autonomous_agent_evaluation: str,
     budgets: dict[str, Any],
@@ -60,15 +67,36 @@ def build_manifest(
     limitations: list[str],
     task_order: list[str] | None = None,
     integrity: dict[str, Any] | None = None,
+    scenario_id: str = "enterprise_it",
+    scenario_version: str = "1",
+    scenario_payload: Any | None = None,
+    git_sha: str | None = None,
+    evaluator_version: str | None = None,
+    configured_limits: dict[str, Any] | None = None,
+    actual_usage: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    digest_src = scenario_payload if scenario_payload is not None else {
+        "scenario_id": scenario_id,
+        "scenario_version": scenario_version,
+        "scenario_seed": scenario_seed,
+        "task_order": task_order or [],
+    }
     manifest: dict[str, Any] = {
-        "schema_version": "1.0",
+        "schema_version": REPORT_SCHEMA_VERSION,
+        "evaluation_id": run_id,
         "run_id": run_id,
-        "appliance_version": appliance_version,
+        "appliance_version": appliance_version or read_appliance_version(),
+        "evaluator_version": evaluator_version or EVALUATOR_VERSION,
+        "git_sha": git_sha or read_git_sha(),
+        "scenario_id": scenario_id,
+        "scenario_version": scenario_version,
+        "scenario_digest": scenario_content_digest(digest_src),
         "scenario_seed": scenario_seed,
         "task_order": task_order or [],
         "autonomous_agent_evaluation": autonomous_agent_evaluation,
         "budgets": budgets,
+        "configured_limits": configured_limits or budgets,
+        "actual_usage": actual_usage or {},
         "started_at": started_at,
         "completed_at": completed_at,
         "tracks": redact_value(tracks),

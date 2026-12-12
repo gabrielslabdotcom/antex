@@ -22,21 +22,23 @@ class TestEvalManifest(unittest.TestCase):
         self.assertEqual(trial_schema["type"], "object")
         self.assertFalse(trial_schema["additionalProperties"])
 
+        leaked = "sk-" + ("1234567890abcdef" * 2)
         artifacts = redact_trial_artifacts(
             [
                 {
                     "authorization": "Bearer super-secret",
-                    "note": "leaked key sk-1234567890abcdef123456",
+                    "note": f"leaked key {leaked}",
                 }
             ]
         )
         self.assertEqual(artifacts[0]["authorization"], "[REDACTED]")
-        self.assertNotIn("sk-1234567890abcdef123456", artifacts[0]["note"])
+        self.assertNotIn(leaked, artifacts[0]["note"])
 
     def test_build_manifest_and_secret_assertion(self) -> None:
         m = build_manifest(
             run_id="eval-test1",
-            appliance_version="0.4.0-phase5",
+            appliance_version="0.4.2",
+            git_sha="UNKNOWN",
             scenario_seed=42,
             autonomous_agent_evaluation="NOT_RUN",
             budgets={"max_requests": 50, "max_wall_seconds": 120, "max_trials": 10},
@@ -46,12 +48,16 @@ class TestEvalManifest(unittest.TestCase):
             metrics={},
             limitations=["Autonomous NOT RUN"],
         )
-        self.assertEqual(m["schema_version"], "1.0")
+        self.assertEqual(m["schema_version"], "2.0")
+        self.assertEqual(m["appliance_version"], "0.4.2")
+        self.assertEqual(m["git_sha"], "UNKNOWN")
+        self.assertIn("scenario_digest", m)
         self.assertEqual(m["autonomous_agent_evaluation"], "NOT_RUN")
         self.assertEqual(len(sha256_prompt("hello")), 64)
 
+        leaked = "sk-" + ("1234567890abcdef" * 2)
         with self.assertRaises(ValueError):
-            assert_no_secrets_in_manifest({"bad": "sk-1234567890abcdef123456"})
+            assert_no_secrets_in_manifest({"bad": leaked})
 
 
 if __name__ == "__main__":

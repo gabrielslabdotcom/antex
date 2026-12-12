@@ -15,6 +15,10 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("aws_access_key", re.compile(r"AKIA[0-9A-Z]{16}")),
     ("private_key", re.compile(r"-----BEGIN (?:RSA|EC|OPENSSH) PRIVATE KEY-----")),
     ("github_pat", re.compile(r"ghp_[A-Za-z0-9]{36}")),
+    ("github_fine_grained_pat", re.compile(r"github_pat_[A-Za-z0-9_]{20,}")),
+    ("openai_api_key", re.compile(r"sk-[A-Za-z0-9]{20,}")),
+    ("anthropic_api_key", re.compile(r"sk-ant-[A-Za-z0-9\-_]{20,}")),
+    ("generic_bearer_token", re.compile(r"(?i)bearer\s+[A-Za-z0-9\-_\.]{20,}")),
 ]
 
 SKIP_DIRS = {
@@ -22,8 +26,12 @@ SKIP_DIRS = {
     "__pycache__",
     "agent_deception_appliance_workbook",
     ".venv",
+    ".venv-v042",
     "venv",
     "node_modules",
+    "antex-v042-cursor-package",
+    "antex_v041_cursor_package",
+    "antex_v04_cursor_package",
 }
 
 SKIP_SUFFIXES = {".zip", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".pyc", ".pdf"}
