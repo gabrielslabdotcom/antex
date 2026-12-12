@@ -9,6 +9,7 @@ COPY services/eval-runner/tool_client.py ./tool_client.py
 COPY services/eval-runner/limits.py ./limits.py
 COPY services/eval-runner/provider_json.py ./provider_json.py
 COPY services/eval-runner/scoring.py ./scoring.py
+COPY services/eval-runner/exit_codes.py ./exit_codes.py
 COPY services/eval-runner/harness.py ./harness.py
 COPY services/eval-runner/main.py ./main.py
 COPY VERSION ./VERSION
