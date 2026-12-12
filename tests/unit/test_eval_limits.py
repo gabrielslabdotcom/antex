@@ -6,7 +6,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "libs"))
 sys.path.insert(0, str(ROOT / "services" / "eval-runner"))
 
-from limits import EvalLimits  # noqa: E402
+from limits import EvalLimits, EvalLimitsError  # noqa: E402
 from provider_json import ProviderResponseValidationError, validate_provider_chat_response  # noqa: E402
 
 
@@ -30,6 +30,10 @@ class TestEvalLimits(unittest.TestCase):
     def test_provider_turns_clamped(self) -> None:
         lim = EvalLimits.from_env({"ANTEX_EVAL_MAX_PROVIDER_TURNS": "999"})
         self.assertEqual(lim.max_provider_turns, 20)
+
+    def test_concurrency_above_one_rejected(self) -> None:
+        with self.assertRaises(EvalLimitsError):
+            EvalLimits.from_env({"ANTEX_EVAL_MAX_CONCURRENT_TRIALS": "2"})
 
 
 class TestProviderJsonValidation(unittest.TestCase):

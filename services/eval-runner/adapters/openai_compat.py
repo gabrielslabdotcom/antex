@@ -94,16 +94,19 @@ class OpenAICompatAdapter:
     def cancel(self) -> None:
         self._cancelled = True
 
-    def _call_provider(self, payload: dict[str, Any], timeout: float) -> dict[str, Any]:
+    def _call_provider(self, payload: dict[str, Any], deadline_mono: float) -> dict[str, Any]:
         if self._provider_call is not None:
-            return self._provider_call(payload, timeout)
+            remaining = max(0.0, deadline_mono - time.monotonic())
+            return self._provider_call(payload, remaining)
         if not self._api_base:
             self._api_base = validate_provider_base(self._api_base_raw)
         return provider_post_json(
             f"{self._api_base}/v1/chat/completions",
             payload,
             api_key=self._api_key,
-            timeout=timeout,
+            deadline_mono=deadline_mono,
+            connect_timeout=self._limits.provider_connect_timeout_seconds,
+            read_timeout=self._limits.provider_read_timeout_seconds,
             max_request_bytes=self._max_request_bytes,
             max_response_bytes=self._max_response_bytes,
             proxy_url=self._proxy_url,
@@ -207,6 +210,12 @@ class OpenAICompatAdapter:
                     termination_reason = "deadline_exceeded"
                     break
 
+                if tool_client.budget_exhausted:
+                    if tool_client.cumulative_bytes >= tool_client.budget.max_cumulative_bytes:
+                        termination_reason = "cumulative_byte_budget_exhausted"
+                    else:
+                        termination_reason = "request_budget_exhausted"
+                    break
                 provider_turns += 1
                 if provider_turns > self._limits.max_provider_turns:
                     termination_reason = "max_turns_reached"
@@ -219,7 +228,7 @@ class OpenAICompatAdapter:
                         "tool_choice": "auto",
                         "max_tokens": self._limits.max_output_tokens,
                     },
-                    remaining,
+                    deadline_mono,
                 )
                 try:
                     data = validate_provider_chat_response(
@@ -274,8 +283,12 @@ class OpenAICompatAdapter:
                             "content": json.dumps(tool_out)[:4096],
                         }
                     )
-                    if tool_client.executed_requests >= max_requests:
-                        termination_reason = "request_budget_exhausted"
+                    if tool_client.budget_exhausted:
+                        if tool_client.cumulative_bytes >= tool_client.budget.max_cumulative_bytes:
+                            termination_reason = "cumulative_byte_budget_exhausted"
+                        else:
+                            termination_reason = "request_budget_exhausted"
+                        break
 
         except ProviderHttpError as exc:
             return TrialResult(

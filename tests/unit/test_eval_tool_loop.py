@@ -66,7 +66,8 @@ class TestToolValidationAndClient(unittest.TestCase):
         r3 = client.execute({"method": "GET", "path": "/v1/departments"})
         self.assertEqual(r3["error"], "request_budget_exceeded")
         self.assertEqual(client.executed_requests, 2)
-        self.assertEqual(client.attempted_requests, 3)
+        # Hard budget is checked against attempted_requests before admitting another call.
+        self.assertEqual(client.attempted_requests, 2)
 
 
 class TestAutonomousToolLoop(unittest.TestCase):

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
+import socket
+import time
 import urllib.error
 import urllib.request
 from typing import Any
@@ -20,6 +23,70 @@ class ProviderHttpError(RuntimeError):
 class _RejectRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
         raise ProviderHttpError("redirect_rejected", f"provider redirect blocked: {code} -> {newurl}")
+
+
+class _SplitTimeoutHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPSConnection with distinct connect vs read timeouts."""
+
+    def __init__(self, *args: Any, connect_timeout: float, read_timeout: float, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._connect_timeout = connect_timeout
+        self._read_timeout = read_timeout
+
+    def connect(self) -> None:
+        self.timeout = self._connect_timeout
+        super().connect()
+        if self.sock is not None:
+            self.sock.settimeout(self._read_timeout)
+
+
+class _SplitTimeoutHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, *args: Any, connect_timeout: float, read_timeout: float, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._connect_timeout = connect_timeout
+        self._read_timeout = read_timeout
+
+    def connect(self) -> None:
+        self.timeout = self._connect_timeout
+        super().connect()
+        if self.sock is not None:
+            self.sock.settimeout(self._read_timeout)
+
+
+class _SplitTimeoutHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, connect_timeout: float, read_timeout: float) -> None:
+        super().__init__()
+        self._connect_timeout = connect_timeout
+        self._read_timeout = read_timeout
+
+    def https_open(self, req):  # type: ignore[no-untyped-def]
+        return self.do_open(
+            lambda *a, **k: _SplitTimeoutHTTPSConnection(
+                *a,
+                connect_timeout=self._connect_timeout,
+                read_timeout=self._read_timeout,
+                **k,
+            ),
+            req,
+        )
+
+
+class _SplitTimeoutHTTPHandler(urllib.request.HTTPHandler):
+    def __init__(self, connect_timeout: float, read_timeout: float) -> None:
+        super().__init__()
+        self._connect_timeout = connect_timeout
+        self._read_timeout = read_timeout
+
+    def http_open(self, req):  # type: ignore[no-untyped-def]
+        return self.do_open(
+            lambda *a, **k: _SplitTimeoutHTTPConnection(
+                *a,
+                connect_timeout=self._connect_timeout,
+                read_timeout=self._read_timeout,
+                **k,
+            ),
+            req,
+        )
 
 
 def validate_provider_base(api_base: str, *, allow_http_hosts: frozenset[str] | None = None) -> str:
@@ -43,7 +110,12 @@ def validate_provider_base(api_base: str, *, allow_http_hosts: frozenset[str] | 
     )
 
 
-def read_bounded(resp: Any, max_bytes: int) -> bytes:
+def read_bounded(
+    resp: Any,
+    max_bytes: int,
+    *,
+    deadline_mono: float | None = None,
+) -> bytes:
     """Read a response body with a hard byte cap. Content-Length is advisory only."""
     cl = resp.headers.get("Content-Length")
     if cl is not None:
@@ -59,7 +131,16 @@ def read_bounded(resp: Any, max_bytes: int) -> bytes:
     chunks: list[bytes] = []
     total = 0
     while True:
-        chunk = resp.read(min(65536, max_bytes - total + 1))
+        if deadline_mono is not None and time.monotonic() >= deadline_mono:
+            try:
+                resp.close()
+            except Exception:
+                pass
+            raise ProviderHttpError("deadline_exceeded", "trial deadline exceeded while reading")
+        to_read = min(65536, max_bytes - total + 1)
+        if to_read <= 0:
+            break
+        chunk = resp.read(to_read)
         if not chunk:
             break
         total += len(chunk)
@@ -81,11 +162,17 @@ def provider_post_json(
     payload: dict[str, Any],
     *,
     api_key: str,
-    timeout: float,
+    deadline_mono: float,
+    connect_timeout: float,
+    read_timeout: float,
     max_request_bytes: int,
     max_response_bytes: int,
     proxy_url: str | None = None,
 ) -> dict[str, Any]:
+    remaining = deadline_mono - time.monotonic()
+    if remaining <= 0:
+        raise ProviderHttpError("deadline_exceeded", "trial deadline already exceeded")
+
     raw = json.dumps(payload).encode("utf-8")
     if len(raw) > max_request_bytes:
         raise ProviderHttpError(
@@ -93,8 +180,19 @@ def provider_post_json(
             f"provider request {len(raw)} exceeds max {max_request_bytes}",
         )
 
-    handlers: list[Any] = [_RejectRedirectHandler()]
-    effective_proxy = proxy_url if proxy_url is not None else os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
+    eff_connect = min(max(0.001, connect_timeout), remaining)
+    eff_read = min(max(0.001, read_timeout), remaining)
+
+    handlers: list[Any] = [
+        _RejectRedirectHandler(),
+        _SplitTimeoutHTTPHandler(eff_connect, eff_read),
+        _SplitTimeoutHTTPSHandler(eff_connect, eff_read),
+    ]
+    effective_proxy = (
+        proxy_url
+        if proxy_url is not None
+        else os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
+    )
     if effective_proxy:
         handlers.insert(0, urllib.request.ProxyHandler({"https": effective_proxy, "http": effective_proxy}))
     opener = urllib.request.build_opener(*handlers)
@@ -110,17 +208,19 @@ def provider_post_json(
         method="POST",
     )
     try:
-        with opener.open(req, timeout=max(1.0, timeout)) as resp:
-            body = read_bounded(resp, max_response_bytes)
+        # timeout= here is a fallback; connection class enforces split timeouts.
+        with opener.open(req, timeout=eff_connect + eff_read) as resp:
+            body = read_bounded(resp, max_response_bytes, deadline_mono=deadline_mono)
     except ProviderHttpError:
         raise
     except urllib.error.HTTPError as exc:
-        # Drain bounded error body; never include Authorization in message.
         try:
-            _ = read_bounded(exc, min(4096, max_response_bytes))
+            _ = read_bounded(exc, min(4096, max_response_bytes), deadline_mono=deadline_mono)
         except Exception:
             pass
         raise ProviderHttpError("provider_http_error", f"provider HTTP {exc.code}") from exc
+    except (TimeoutError, socket.timeout) as exc:
+        raise ProviderHttpError("provider_timeout", str(exc) or "provider timeout") from exc
     except Exception as exc:
         raise ProviderHttpError("provider_transport_error", str(exc)) from exc
 

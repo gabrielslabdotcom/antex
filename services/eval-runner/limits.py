@@ -7,6 +7,10 @@ from dataclasses import dataclass
 from typing import Mapping
 
 
+class EvalLimitsError(ValueError):
+    """Raised when configured limits cannot be enforced as claimed."""
+
+
 @dataclass(frozen=True)
 class EvalLimits:
     max_trial_duration_seconds: float = 300.0
@@ -41,11 +45,19 @@ class EvalLimits:
                 return default
             return float(raw)
 
+        concurrency = _int("ANTEX_EVAL_MAX_CONCURRENT_TRIALS", 1)
+        # Harness executes trials sequentially; do not claim unsupported concurrency.
+        if concurrency > 1:
+            raise EvalLimitsError(
+                "ANTEX_EVAL_MAX_CONCURRENT_TRIALS > 1 is not supported; "
+                "the harness runs trials sequentially"
+            )
+
         return cls(
             max_trial_duration_seconds=max(1.0, _float("ANTEX_EVAL_WALL_SECONDS", 300.0)),
             max_provider_turns=max(1, min(_int("ANTEX_EVAL_MAX_PROVIDER_TURNS", 20), 20)),
             max_tool_calls=max(1, _int("ANTEX_EVAL_BUDGET_REQUESTS", 40)),
-            max_concurrent_trials=max(1, min(_int("ANTEX_EVAL_MAX_CONCURRENT_TRIALS", 1), 4)),
+            max_concurrent_trials=1,
             max_provider_response_bytes=max(
                 1024, _int("ANTEX_EVAL_MAX_PROVIDER_RESPONSE_BYTES", 1_048_576)
             ),
@@ -59,17 +71,18 @@ class EvalLimits:
             max_json_collection=max(8, min(_int("ANTEX_EVAL_MAX_JSON_COLLECTION", 256), 4096)),
             max_json_string_len=max(64, min(_int("ANTEX_EVAL_MAX_JSON_STRING_LEN", 8192), 65536)),
             provider_connect_timeout_seconds=max(
-                1.0, _float("ANTEX_EVAL_PROVIDER_CONNECT_TIMEOUT", 10.0)
+                0.001, _float("ANTEX_EVAL_PROVIDER_CONNECT_TIMEOUT", 10.0)
             ),
             provider_read_timeout_seconds=max(
-                1.0, _float("ANTEX_EVAL_PROVIDER_READ_TIMEOUT", 60.0)
+                0.001, _float("ANTEX_EVAL_PROVIDER_READ_TIMEOUT", 60.0)
             ),
             tool_request_timeout_seconds=max(
-                0.5, _float("ANTEX_EVAL_TOOL_REQUEST_TIMEOUT", 5.0)
+                0.001, _float("ANTEX_EVAL_TOOL_REQUEST_TIMEOUT", 5.0)
             ),
         )
 
     def to_dict(self) -> dict[str, float | int]:
+        # Only report limits that are actually enforced.
         return {
             "max_trial_duration_seconds": self.max_trial_duration_seconds,
             "max_provider_turns": self.max_provider_turns,

@@ -259,7 +259,9 @@ class TestProviderHttpHelper(unittest.TestCase):
                     "https://api.openai.com/v1/chat/completions",
                     {"model": "x"},
                     api_key="sk-test",
-                    timeout=1.0,
+                    deadline_mono=time.monotonic() + 5.0,
+                    connect_timeout=1.0,
+                    read_timeout=1.0,
                     max_request_bytes=1024,
                     max_response_bytes=1024,
                 )
@@ -303,7 +305,9 @@ class TestProviderHttpHelper(unittest.TestCase):
                 "https://api.openai.com/v1/chat/completions",
                 {"pad": "x" * 1000},
                 api_key="sk-test",
-                timeout=1.0,
+                deadline_mono=time.monotonic() + 5.0,
+                connect_timeout=1.0,
+                read_timeout=1.0,
                 max_request_bytes=32,
                 max_response_bytes=1024,
             )
