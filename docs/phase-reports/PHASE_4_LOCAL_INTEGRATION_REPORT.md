@@ -1,3 +1,5 @@
+> **Superseded in part by v0.4.2.1 (2026-12-12):** eval-runner process exit codes and live-trial outcome classification now distinguish completed vs evaluation error vs cancelled. Re-verified fake-provider path on `ssh antex` after hardening. See `PHASE_V0421_VALIDATION_HARDENING_REPORT.md`.
+
 # Antex Phase Report — v0.4.2 Phase 4: Local Docker Integration
 
 ## Phase information

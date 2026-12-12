@@ -1,27 +1,27 @@
 # Antex v0.4.2 — Release Checklist (evidence-backed)
 
-Copied from package reference; boxes reflect verified evidence as of `78c37ce`.
+Copied from package reference; boxes reflect verified evidence as of v0.4.2.1 hardening (`e40b1ae`+). Product version remains **0.4.2**.
 
 ## Repository integrity
-- [x] Actual Git HEAD recorded (`78c37ce` after Phase 5 prep; Phase 0 baseline was `9c2f192`).
+- [x] Actual Git HEAD recorded (v0.4.2.1 hardening on `main`; Phase 0 baseline was `9c2f192`).
 - [x] Working tree reviewed (package zips/folders remain untracked by design).
-- [x] Version metadata consistent (`VERSION` = 0.4.2).
+- [x] Version metadata consistent (`VERSION` = 0.4.2; compose/FastAPI/CI SBOM aligned — Finding 5/6).
 - [x] No unrelated modifications in phase commits.
-- [x] Historical reports preserved (HISTORICAL banners).
-- [x] New phase reports committed.
+- [x] Historical reports preserved (HISTORICAL banners; Phase 2/4 superseded notes).
+- [x] New phase reports committed (`PHASE_V0421_VALIDATION_HARDENING_REPORT.md`).
 
 ## Provider egress
-- [x] Hostname allowlist / port / TLS / DNS-IP validation / private/loopback/link-local/metadata rejection / redirect policy / no unrestricted eval egress / credentials protected — Phase 1 unit tests + compose topology. Live hosted path NOT RUN (operator Phase 5).
+- [x] Hostname allowlist / port / TLS / DNS-IP validation / private/loopback/link-local/metadata rejection / redirect policy / no unrestricted eval egress / credentials protected — Phase 1 + v0.4.2.1 connection/header bounds (Finding 2). Live hosted path NOT RUN (operator Phase 5).
 
 ## Resource boundaries
-- [x] Provider/gateway size limits, timeouts, tool/turn limits, trial duration — Phase 2. Cancellation covered by existing adapter paths + unit tests.
+- [x] Provider/gateway size limits, split connect/read timeouts, hard tool call/byte budgets, tool/turn limits, trial duration — Phase 2 + v0.4.2.1 Findings 3–4. Concurrency >1 rejected.
 
 ## Tool authorization
-- [x] Pinned gateway origin, exact route allowlist, methods, traversal/encoding, query/body validation, model cannot set auth/host — Phase 2.
+- [x] Pinned gateway origin, exact route allowlist, methods, traversal/encoding (percent-encoding rejected — Finding 7), query/body validation, model cannot set auth/host — Phase 2 + v0.4.2.1.
 
 ## Evaluation integrity
 - [x] Three outcome dimensions, rubric, scenario digest, appliance version, commit SHA or UNKNOWN, identifiers/usage/termination, missing evidence handling — Phase 3.
-- [x] Event correlation verified on dedicated server Docker integration — Phase 4.
+- [x] Event correlation verified on dedicated server Docker integration — Phase 4; re-verified after v0.4.2.1 with exit-code honesty (Finding 1).
 
 ## Local integration
 - [x] Deterministic provider, real gateway, observations/integrity, positive/negative/failure classification paths, no live provider required — Phase 4 (dedicated `ssh antex` + local ASGI suite).

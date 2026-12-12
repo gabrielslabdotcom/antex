@@ -1,3 +1,5 @@
+> **Superseded in part by v0.4.2.1 (2026-12-12):** hard attempted-call / cumulative-byte budgets, authoritative provider connect/read deadlines, and rejection of `ANTEX_EVAL_MAX_CONCURRENT_TRIALS` > 1. See `PHASE_V0421_VALIDATION_HARDENING_REPORT.md`.
+
 # Antex Phase Report — v0.4.2 Phase 2: Resource and Tool-Call Bounds
 
 ## Phase information
