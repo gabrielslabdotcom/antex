@@ -3,6 +3,12 @@
 Accepts HTTPS CONNECT only. Resolves destinations, validates IPs against a
 deny policy, and connects to the validated address (no check-then-connect gap).
 Audits decisions without recording secrets or headers.
+
+Resource bounds:
+- Maximum concurrent connections (semaphore; 503 when exhausted).
+- Maximum header lines and aggregate header bytes.
+- Header-read timeout.
+- Strict CONNECT request-line validation.
 """
 
 from __future__ import annotations
@@ -10,6 +16,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import os
+import re
 import select
 import socket
 import socketserver
@@ -22,8 +29,16 @@ LISTEN_HOST = os.environ.get("ANTEX_EGRESS_LISTEN_HOST", "0.0.0.0")
 LISTEN_PORT = int(os.environ.get("ANTEX_EGRESS_LISTEN_PORT", "3128"))
 CONNECT_TIMEOUT = float(os.environ.get("ANTEX_EGRESS_CONNECT_TIMEOUT", "10"))
 IDLE_TIMEOUT = float(os.environ.get("ANTEX_EGRESS_IDLE_TIMEOUT", "60"))
+HEADER_TIMEOUT = float(os.environ.get("ANTEX_EGRESS_HEADER_TIMEOUT", "10"))
 MAX_TUNNEL_BYTES = int(os.environ.get("ANTEX_EGRESS_MAX_TUNNEL_BYTES", str(8 * 1024 * 1024)))
+MAX_CONNECTIONS = int(os.environ.get("ANTEX_EGRESS_MAX_CONNECTIONS", "16"))
+MAX_HEADER_LINES = int(os.environ.get("ANTEX_EGRESS_MAX_HEADER_LINES", "64"))
+MAX_HEADER_BYTES = int(os.environ.get("ANTEX_EGRESS_MAX_HEADER_BYTES", str(16 * 1024)))
 AUDIT_PATH = os.environ.get("ANTEX_EGRESS_AUDIT_PATH", "")
+
+CONNECT_LINE_RE = re.compile(
+    r"^CONNECT (?P<host>[A-Za-z0-9.-]{1,253}):(?P<port>[0-9]{1,5}) HTTP/1\.[01]$"
+)
 
 
 def _parse_allowlist(raw: str) -> set[tuple[str, int]]:
@@ -34,7 +49,7 @@ def _parse_allowlist(raw: str) -> set[tuple[str, int]]:
         if not part:
             continue
         if "://" in part:
-            parsed = urlparse(part if "://" in part else f"https://{part}")
+            parsed = urlparse(part)
             host = (parsed.hostname or "").lower()
             port = parsed.port or 443
         elif ":" in part:
@@ -66,10 +81,8 @@ def is_prohibited_ip(addr: str) -> bool:
         return True
     if ip.is_multicast or ip.is_unspecified or ip.is_reserved:
         return True
-    # Carrier-grade NAT
     if ip in ipaddress.ip_network("100.64.0.0/10"):
         return True
-    # Explicit cloud metadata / link-local service
     if str(ip) in {"169.254.169.254", "169.254.170.2"}:
         return True
     if isinstance(ip, ipaddress.IPv6Address) and ip in ipaddress.ip_network("fd00::/8"):
@@ -128,7 +141,6 @@ def connect_validated(host: str, port: int) -> socket.socket:
     for ip, dest_port in addresses:
         try:
             sock = socket.create_connection((ip, dest_port), timeout=CONNECT_TIMEOUT)
-            # Re-check the peer after connect in case of weirdness.
             peer_ip = sock.getpeername()[0]
             if is_prohibited_ip(peer_ip):
                 sock.close()
@@ -148,44 +160,93 @@ def connect_validated(host: str, port: int) -> socket.socket:
     raise ConnectionError(f"connect_failed: {last_err}")
 
 
+def _reply_raw(sock: socket.socket, code: int, reason: str) -> None:
+    msg = f"HTTP/1.1 {code} {reason}\r\nProxy-Agent: antex-egress/0.4.2\r\n\r\n"
+    try:
+        sock.sendall(msg.encode("latin-1"))
+    except OSError:
+        pass
+
+
 class EgressProxyHandler(socketserver.StreamRequestHandler):
+    def setup(self) -> None:
+        super().setup()
+        try:
+            self.connection.settimeout(HEADER_TIMEOUT)
+        except OSError:
+            pass
+
     def handle(self) -> None:
         try:
-            request_line = self.rfile.readline(4096).decode("latin-1", errors="replace").strip()
-        except OSError:
+            request_line = self.rfile.readline(4096).decode("latin-1", errors="replace").rstrip("\r\n")
+        except (OSError, TimeoutError):
+            audit({"event": "egress_denied", "reason": "header_timeout"})
             return
         if not request_line:
             return
 
-        parts = request_line.split()
-        if len(parts) < 3:
-            self._reply(400, "Bad Request")
-            audit({"event": "egress_denied", "reason": "bad_request", "line": request_line[:80]})
+        match = CONNECT_LINE_RE.match(request_line)
+        if not match:
+            # Distinguish method vs malformed for clearer audits.
+            parts = request_line.split()
+            if parts and parts[0].upper() != "CONNECT":
+                self._reply(405, "Method Not Allowed")
+                audit(
+                    {
+                        "event": "egress_denied",
+                        "reason": "method_not_allowed",
+                        "method": parts[0].upper()[:16],
+                    }
+                )
+            else:
+                self._reply(400, "Bad Request")
+                audit(
+                    {
+                        "event": "egress_denied",
+                        "reason": "bad_request_line",
+                        "line": request_line[:80],
+                    }
+                )
             return
 
-        method, target, _version = parts[0].upper(), parts[1], parts[2]
-        # Consume headers (never log them — may contain Proxy-Authorization).
-        while True:
-            line = self.rfile.readline(4096)
-            if line in (b"\r\n", b"\n", b""):
-                break
-
-        if method != "CONNECT":
-            self._reply(405, "Method Not Allowed")
-            audit({"event": "egress_denied", "reason": "method_not_allowed", "method": method})
-            return
-
-        host, sep, port_s = target.rpartition(":")
-        if not sep:
-            self._reply(400, "Bad Request")
-            audit({"event": "egress_denied", "reason": "missing_port", "target": target[:80]})
-            return
-        host = host.strip("[]").lower()
+        host = match.group("host").lower()
         try:
-            port = int(port_s)
+            port = int(match.group("port"))
         except ValueError:
             self._reply(400, "Bad Request")
             return
+        if port <= 0 or port > 65535:
+            self._reply(400, "Bad Request")
+            return
+
+        # Consume headers with count and byte limits (never log header values).
+        header_lines = 0
+        header_bytes = len(request_line) + 2
+        while True:
+            try:
+                line = self.rfile.readline(4096)
+            except (OSError, TimeoutError):
+                audit({"event": "egress_denied", "reason": "header_timeout"})
+                return
+            if line == b"":
+                # Client closed before completing headers — do not proceed to CONNECT.
+                audit({"event": "egress_denied", "reason": "headers_incomplete"})
+                return
+            if line in (b"\r\n", b"\n"):
+                break
+            header_lines += 1
+            header_bytes += len(line)
+            if header_lines > MAX_HEADER_LINES or header_bytes > MAX_HEADER_BYTES:
+                self._reply(431, "Request Header Fields Too Large")
+                audit(
+                    {
+                        "event": "egress_denied",
+                        "reason": "headers_too_large",
+                        "header_lines": header_lines,
+                        "header_bytes": header_bytes,
+                    }
+                )
+                return
 
         if (host, port) not in ALLOWLIST:
             self._reply(403, "Forbidden")
@@ -197,11 +258,6 @@ class EgressProxyHandler(socketserver.StreamRequestHandler):
                     "port": port,
                 }
             )
-            return
-
-        if port != 443 and (host, port) not in ALLOWLIST:
-            # Defense in depth: allowlist already encodes ports; keep explicit.
-            self._reply(403, "Forbidden")
             return
 
         try:
@@ -231,6 +287,11 @@ class EgressProxyHandler(socketserver.StreamRequestHandler):
 
         try:
             self._reply(200, "Connection Established")
+            # Tunnel may run longer than header timeout.
+            try:
+                self.connection.settimeout(None)
+            except OSError:
+                pass
             self._tunnel(self.connection, upstream)
         finally:
             try:
@@ -277,12 +338,53 @@ class ThreadedTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
+    def __init__(self, server_address, RequestHandlerClass, max_connections: int = MAX_CONNECTIONS):
+        self._conn_sem = threading.BoundedSemaphore(max(1, int(max_connections)))
+        self.max_connections = max(1, int(max_connections))
+        super().__init__(server_address, RequestHandlerClass)
 
-def serve(allowlist: Iterable[tuple[str, int]] | None = None) -> ThreadedTCPServer:
+    def process_request(self, request, client_address) -> None:
+        if not self._conn_sem.acquire(blocking=False):
+            audit(
+                {
+                    "event": "egress_denied",
+                    "reason": "max_connections",
+                    "max_connections": self.max_connections,
+                }
+            )
+            _reply_raw(request, 503, "Service Unavailable")
+            try:
+                request.close()
+            except OSError:
+                pass
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._conn_sem.release()
+            raise
+
+    def shutdown_request(self, request) -> None:
+        try:
+            super().shutdown_request(request)
+        finally:
+            try:
+                self._conn_sem.release()
+            except ValueError:
+                # Released already (e.g. process_request failed before thread start).
+                pass
+
+
+def serve(
+    allowlist: Iterable[tuple[str, int]] | None = None,
+    *,
+    max_connections: int | None = None,
+) -> ThreadedTCPServer:
     global ALLOWLIST
     if allowlist is not None:
         ALLOWLIST = set(allowlist)
-    server = ThreadedTCPServer((LISTEN_HOST, LISTEN_PORT), EgressProxyHandler)
+    caps = MAX_CONNECTIONS if max_connections is None else max_connections
+    server = ThreadedTCPServer((LISTEN_HOST, LISTEN_PORT), EgressProxyHandler, max_connections=caps)
     return server
 
 
@@ -295,6 +397,10 @@ def main() -> None:
             "event": "egress_proxy_start",
             "listen": f"{LISTEN_HOST}:{LISTEN_PORT}",
             "allowlist": sorted(f"{h}:{p}" for h, p in ALLOWLIST),
+            "max_connections": server.max_connections,
+            "max_header_lines": MAX_HEADER_LINES,
+            "max_header_bytes": MAX_HEADER_BYTES,
+            "header_timeout": HEADER_TIMEOUT,
         }
     )
     try:

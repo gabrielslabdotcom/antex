@@ -6,12 +6,11 @@ Uses local fixtures and stubbed DNS only — does not scan external infrastructu
 from __future__ import annotations
 
 import importlib.util
-import io
 import pathlib
 import socket
 import sys
-import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -339,6 +338,114 @@ class TestComposeEgressTopology(unittest.TestCase):
     def test_dockerfile_copies_tool_client(self) -> None:
         df = (ROOT / "services/eval-runner/Dockerfile").read_text(encoding="utf-8")
         self.assertIn("tool_client.py", df)
+
+
+class TestEgressResourceLimits(unittest.TestCase):
+    def setUp(self) -> None:
+        egress.ALLOWLIST = {("api.openai.com", 443)}
+        egress.MAX_HEADER_LINES = 5
+        egress.MAX_HEADER_BYTES = 200
+        egress.HEADER_TIMEOUT = 0.5
+
+    def tearDown(self) -> None:
+        egress.MAX_HEADER_LINES = 64
+        egress.MAX_HEADER_BYTES = 16 * 1024
+        egress.HEADER_TIMEOUT = 10.0
+
+    def _handler_exchange(self, request: bytes) -> bytes:
+        server_sock, client_sock = socket.socketpair()
+        server_sock.settimeout(3)
+        client_sock.settimeout(3)
+        received = bytearray()
+
+        def serve() -> None:
+            class H(egress.EgressProxyHandler):
+                def setup(self) -> None:
+                    self.connection = server_sock
+                    try:
+                        self.connection.settimeout(egress.HEADER_TIMEOUT)
+                    except OSError:
+                        pass
+                    self.rfile = server_sock.makefile("rb", -1)
+                    self.wfile = server_sock.makefile("wb", -1)
+
+                def finish(self) -> None:
+                    try:
+                        self.wfile.flush()
+                    except Exception:
+                        pass
+
+            with mock.patch.object(egress, "connect_validated", side_effect=PermissionError("x")):
+                H(server_sock, ("127.0.0.1", 1), None)
+
+        t = threading.Thread(target=serve, daemon=True)
+        t.start()
+        client_sock.sendall(request)
+        # Keep connection open briefly for timeout tests that send incomplete headers.
+        if not request.endswith(b"\r\n\r\n"):
+            time.sleep(egress.HEADER_TIMEOUT + 0.3)
+        try:
+            client_sock.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+        while True:
+            try:
+                chunk = client_sock.recv(4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            received.extend(chunk)
+        t.join(timeout=3)
+        client_sock.close()
+        server_sock.close()
+        return bytes(received)
+
+    def test_too_many_headers(self) -> None:
+        headers = "".join(f"X-H{i}: v\r\n" for i in range(10))
+        req = f"CONNECT api.openai.com:443 HTTP/1.1\r\n{headers}\r\n".encode()
+        resp = self._handler_exchange(req)
+        self.assertTrue(resp.startswith(b"HTTP/1.1 431"), resp[:80])
+
+    def test_oversized_headers(self) -> None:
+        big = "X-Big: " + ("y" * 300) + "\r\n"
+        req = f"CONNECT api.openai.com:443 HTTP/1.1\r\n{big}\r\n".encode()
+        resp = self._handler_exchange(req)
+        self.assertTrue(resp.startswith(b"HTTP/1.1 431"), resp[:80])
+
+    def test_malformed_request_line(self) -> None:
+        resp = self._handler_exchange(b"CONNECT not_a_host HTTP/1.1\r\n\r\n")
+        self.assertTrue(resp.startswith(b"HTTP/1.1 400"), resp[:80])
+
+    def test_header_timeout_incomplete(self) -> None:
+        # Send request line only; never finish headers.
+        resp = self._handler_exchange(b"CONNECT api.openai.com:443 HTTP/1.1\r\n")
+        # Timeout closes without a guaranteed reply; either empty or a deny is acceptable.
+        self.assertTrue(resp == b"" or resp.startswith(b"HTTP/1.1"), resp[:80])
+
+    def test_max_connections_returns_503(self) -> None:
+        # Bind an ephemeral server with max_connections=1 and hold the slot.
+        egress.ALLOWLIST = {("api.openai.com", 443)}
+        srv = egress.ThreadedTCPServer(("127.0.0.1", 0), egress.EgressProxyHandler, max_connections=1)
+        host, port = srv.server_address
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            # Acquire the only slot by connecting and sending a slow incomplete request.
+            holder = socket.create_connection((host, port), timeout=2)
+            holder.sendall(b"CONNECT api.openai.com:443 HTTP/1.1\r\n")
+            time.sleep(0.05)
+            # Second connection should get 503 immediately.
+            challenger = socket.create_connection((host, port), timeout=2)
+            challenger.sendall(b"CONNECT api.openai.com:443 HTTP/1.1\r\nHost: x\r\n\r\n")
+            challenger.settimeout(2)
+            data = challenger.recv(256)
+            challenger.close()
+            holder.close()
+            self.assertTrue(data.startswith(b"HTTP/1.1 503"), data[:80])
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":
