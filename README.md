@@ -1,6 +1,6 @@
 # Antex
 
-**Antex** (v0.4.1) is an independently deployable defensive virtual deception appliance that exposes believable, internally consistent synthetic enterprise infrastructure to suspicious AI-driven agents and automated clients, observes their behavior, safely influences interaction patterns within hard resource budgets, and produces tamper-evident threat intelligence.
+**Antex** (v0.4.2) is an independently deployable defensive virtual deception appliance that exposes believable, internally consistent synthetic enterprise infrastructure to suspicious AI-driven agents and automated clients, observes their behavior, safely influences interaction patterns within hard resource budgets, and produces tamper-evident threat intelligence.
 
 > **Authorized Use Only:** Antex is a defensive security tool. Deploy it **only** in networks, hosts, and lab environments that you own or are explicitly authorized to monitor. See [`docs/PRODUCT_CHARTER.md`](docs/PRODUCT_CHARTER.md) for full scope and non-goals.
 
@@ -36,6 +36,7 @@ For full step-by-step instructions, troubleshooting, and cleanup commands, see *
 | `9443` | Management | `control-api` / Admin UI | Operator API, kill switch, scenario & audit inspection (`/`, `/ui`, `/healthz`) |
 | `9080` | Deception | `gateway` | Untrusted agent-facing HTTP/JSON ingress gateway |
 | *(internal)* | Intelligence | `event-pipeline`, `environment-engine`, `behavior-engine`, `policy-engine` | Hash-chained telemetry, synthetic entity graph, explainable scoring, bounded policy |
+| *(eval profile)* | Evaluation | `eval-runner`, `egress-proxy` | Bounded autonomous/scripted trials; controlled provider CONNECT egress |
 
 ---
 
@@ -51,9 +52,23 @@ flowchart LR
   Gateway --> EventPipe[event-pipeline]
   Gateway --> Behavior[behavior-engine]
   Gateway --> Policy[policy-engine]
+  EvalRunner[eval-runner] --> Gateway
+  EvalRunner --> EgressProxy[egress-proxy]
+  EgressProxy --> Provider[Allowlisted provider]
 ```
 
 See [`docs/architecture/REFERENCE_ARCHITECTURE.md`](docs/architecture/REFERENCE_ARCHITECTURE.md), [`docs/architecture/THREAT_MODEL.md`](docs/architecture/THREAT_MODEL.md), and [`docs/architecture/ADRS.md`](docs/architecture/ADRS.md) for full design details.
+
+---
+
+## Evaluation (lab)
+
+Compose `--profile eval` runs the evaluation harness against the real gateway. Tool calls are pinned to an allowlisted enterprise HTTP surface; provider traffic (when configured) exits only through the controlled egress proxy.
+
+- Protocol / design: [`docs/v0.4/EVALUATION_PROTOCOL.md`](docs/v0.4/EVALUATION_PROTOCOL.md), [`docs/v0.4/EVALUATION_DESIGN.md`](docs/v0.4/EVALUATION_DESIGN.md)
+- Deterministic Docker integration (fake OpenAI provider, no live credentials): `./scripts/integration-test.sh` and `deploy/compose/docker-compose.integration.yml`
+- Operator live trial (authorization required): [`docs/evaluation/LIVE_TRIAL_AUTHORIZATION.md`](docs/evaluation/LIVE_TRIAL_AUTHORIZATION.md) + `./scripts/live-trial.sh --mode local|hosted`
+- Latest hardening evidence: [`docs/phase-reports/PHASE_V0421_VALIDATION_HARDENING_REPORT.md`](docs/phase-reports/PHASE_V0421_VALIDATION_HARDENING_REPORT.md)
 
 ---
 
@@ -76,7 +91,9 @@ Run the local CI suite (schema validation, unit tests, compose hardening checks,
 bash scripts/ci.sh
 ```
 
-Compose files live under [`deploy/compose/`](deploy/compose/).
+GitHub Actions also builds default images, `--profile eval` images, the fake-provider overlay, and an SBOM tagged from `VERSION`.
+
+Compose files live under [`deploy/compose/`](deploy/compose/). Image tags and FastAPI `version=` strings must match the root [`VERSION`](VERSION) file (currently `0.4.2`).
 
 ---
 
