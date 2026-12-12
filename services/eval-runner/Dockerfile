@@ -6,6 +6,8 @@ COPY schemas ./schemas
 COPY services/eval-runner/adapters ./adapters
 COPY services/eval-runner/corpus ./corpus
 COPY services/eval-runner/tool_client.py ./tool_client.py
+COPY services/eval-runner/limits.py ./limits.py
+COPY services/eval-runner/provider_json.py ./provider_json.py
 COPY services/eval-runner/harness.py ./harness.py
 COPY services/eval-runner/main.py ./main.py
 ARG ANTEX_GIT_SHA=UNKNOWN

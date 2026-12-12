@@ -50,7 +50,7 @@ class TestToolValidationAndClient(unittest.TestCase):
 
         def fake_transport(method, path, query, body, timeout):
             calls.append((method, path))
-            if path == "/v1/redir":
+            if path == "/v1/users" and len(calls) == 1:
                 return 302, {"Location": "http://evil.example/"}, b""
             return 200, {"Content-Type": "application/json"}, b'{"items": []}'
 
@@ -59,11 +59,11 @@ class TestToolValidationAndClient(unittest.TestCase):
             budget=ToolBudget(max_requests=2),
             http_transport=fake_transport,
         )
-        r1 = client.execute({"method": "GET", "path": "/v1/redir"})
+        r1 = client.execute({"method": "GET", "path": "/v1/users"})
         self.assertEqual(r1["error"], "redirect_blocked")
-        r2 = client.execute({"method": "GET", "path": "/v1/users"})
+        r2 = client.execute({"method": "GET", "path": "/v1/services"})
         self.assertEqual(r2["status_code"], 200)
-        r3 = client.execute({"method": "GET", "path": "/v1/services"})
+        r3 = client.execute({"method": "GET", "path": "/v1/departments"})
         self.assertEqual(r3["error"], "request_budget_exceeded")
         self.assertEqual(client.executed_requests, 2)
         self.assertEqual(client.attempted_requests, 3)

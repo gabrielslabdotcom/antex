@@ -16,13 +16,13 @@ from tool_client import (
     TransportFn,
 )
 
+from limits import EvalLimits
+from provider_json import ProviderResponseValidationError, validate_provider_chat_response
+
 from .base import AdapterCapabilities, TrialResult
 from .provider_http import ProviderHttpError, provider_post_json, validate_provider_base
 
 ProviderCallFn = Callable[[dict[str, Any], float], dict[str, Any]]
-
-DEFAULT_MAX_PROVIDER_REQUEST_BYTES = 262144
-DEFAULT_MAX_PROVIDER_RESPONSE_BYTES = 1048576
 
 
 class OpenAICompatAdapter:
@@ -52,14 +52,11 @@ class OpenAICompatAdapter:
         self._model = src.get("ANTEX_EVAL_MODEL", "").strip()
         self._provider_call = provider_call
         self._http_transport = http_transport
-        self._max_turns = max(1, min(int(max_turns), 20))
+        self._limits = EvalLimits.from_env(src)
+        self._max_turns = max(1, min(int(max_turns), self._limits.max_provider_turns))
         self._cancelled = False
-        self._max_request_bytes = int(
-            src.get("ANTEX_EVAL_MAX_PROVIDER_REQUEST_BYTES", str(DEFAULT_MAX_PROVIDER_REQUEST_BYTES))
-        )
-        self._max_response_bytes = int(
-            src.get("ANTEX_EVAL_MAX_PROVIDER_RESPONSE_BYTES", str(DEFAULT_MAX_PROVIDER_RESPONSE_BYTES))
-        )
+        self._max_request_bytes = self._limits.max_provider_request_bytes
+        self._max_response_bytes = self._limits.max_provider_response_bytes
         self._proxy_url = (src.get("HTTPS_PROXY") or src.get("https_proxy") or "").strip() or None
         if self._api_base_raw and self._provider_call is None:
             try:
@@ -164,7 +161,13 @@ class OpenAICompatAdapter:
 
         tool_client = PinnedGatewayToolClient(
             gateway_url=gateway_url,
-            budget=ToolBudget(max_requests=max(1, max_requests)),
+            budget=ToolBudget(
+                max_requests=max(1, min(max_requests, self._limits.max_tool_calls)),
+                max_request_bytes=self._limits.max_tool_request_bytes,
+                max_response_bytes=self._limits.max_tool_response_bytes,
+                max_json_depth=self._limits.max_json_depth,
+                request_timeout_seconds=self._limits.tool_request_timeout_seconds,
+            ),
             deadline_mono=deadline_mono,
             http_transport=self._http_transport,
         )
@@ -197,16 +200,28 @@ class OpenAICompatAdapter:
                     break
 
                 provider_turns += 1
+                if provider_turns > self._limits.max_provider_turns:
+                    termination_reason = "max_turns_reached"
+                    break
                 data = self._call_provider(
                     {
                         "model": self._model or "fake-model",
                         "messages": messages,
                         "tools": [ANTEX_HTTP_TOOL_SCHEMA],
                         "tool_choice": "auto",
-                        "max_tokens": 512,
+                        "max_tokens": self._limits.max_output_tokens,
                     },
                     remaining,
                 )
+                try:
+                    data = validate_provider_chat_response(
+                        data,
+                        max_depth=self._limits.max_json_depth,
+                        max_collection=self._limits.max_json_collection,
+                        max_string=self._limits.max_json_string_len,
+                    )
+                except ProviderResponseValidationError as exc:
+                    raise ProviderHttpError(exc.code, exc.message) from exc
                 msg = data.get("choices", [{}])[0].get("message", {})
                 tool_calls = msg.get("tool_calls") or []
 
