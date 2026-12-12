@@ -1,0 +1,54 @@
+# Overlay for Phase 4 local integration: deterministic fake OpenAI provider.
+# Usage:
+#   docker compose -f deploy/compose/docker-compose.yml \
+#     -f deploy/compose/docker-compose.integration.yml \
+#     --profile eval up -d --build
+#
+# Eval-runner talks to fake-provider over internal_bus (HTTP allowed host).
+# No live provider credentials required.
+
+services:
+  fake-provider:
+    build:
+      context: ../..
+      dockerfile: tests/integration/fake_provider/Dockerfile
+    image: antex-fake-provider:0.4.2
+    container_name: antex-fake-provider
+    profiles: [eval]
+    networks: [internal_bus]
+    environment:
+      PORT: "8089"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8089/healthz', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  egress-proxy:
+    # For integration, allowlist is unused when eval uses HTTP fake-provider without proxy.
+    profiles: [eval]
+
+  eval-runner:
+    restart: "no"
+    environment:
+      ANTEX_EVAL_AGENT_PROVIDER: openai_compat
+      ANTEX_EVAL_API_BASE: http://fake-provider:8089
+      ANTEX_EVAL_API_KEY: fake-key
+      ANTEX_EVAL_MODEL: fake-model-v1
+      ANTEX_EVAL_ALLOW_HTTP_HOSTS: fake-provider
+      # Track A/B consume trials first; keep headroom for autonomous Track C.
+      ANTEX_EVAL_MAX_TRIALS: "10"
+      ANTEX_EVAL_WALL_SECONDS: "120"
+      ANTEX_EVAL_BUDGET_REQUESTS: "20"
+      # Bypass HTTPS_PROXY for the fake provider host
+      NO_PROXY: gateway,event-pipeline,environment-engine,behavior-engine,policy-engine,control-api,fake-provider,localhost,127.0.0.1
+      no_proxy: gateway,event-pipeline,environment-engine,behavior-engine,policy-engine,control-api,fake-provider,localhost,127.0.0.1
+      HTTPS_PROXY: ""
+      https_proxy: ""
+    depends_on:
+      gateway:
+        condition: service_started
+      fake-provider:
+        condition: service_healthy
+      egress-proxy:
+        condition: service_started

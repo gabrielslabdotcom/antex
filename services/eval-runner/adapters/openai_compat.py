@@ -177,6 +177,7 @@ class OpenAICompatAdapter:
             ),
             deadline_mono=deadline_mono,
             http_transport=self._http_transport,
+            evaluation_id=trial_id,
         )
 
         messages: list[dict[str, Any]] = [
