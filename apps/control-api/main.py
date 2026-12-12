@@ -157,7 +157,7 @@ def _write_access_entry(entry: dict[str, Any]) -> None:
         pass
 
 
-app = FastAPI(title="Antex Control API", version="0.4.1", redirect_slashes=False)
+app = FastAPI(title="Antex Control API", version="0.4.2", redirect_slashes=False)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=_trusted_hosts())
 
 

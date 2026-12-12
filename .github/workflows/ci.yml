@@ -13,20 +13,38 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Read VERSION
+        id: ver
+        run: echo "version=$(tr -d '\n' < VERSION)" >> "$GITHUB_OUTPUT"
       - name: Run local CI checks
         run: bash scripts/ci.sh
-      - name: Build container images
+      - name: Build container images (default)
         run: |
           ANTEX_ADMIN_TOKEN=ci-dummy \
           ANTEX_CONFIG_SIGNING_KEY=ci-dummy \
           ANTEX_INTERNAL_TOKEN=ci-dummy \
             docker compose -f deploy/compose/docker-compose.yml build
+      - name: Build eval-profile images
+        run: |
+          ANTEX_ADMIN_TOKEN=ci-dummy \
+          ANTEX_CONFIG_SIGNING_KEY=ci-dummy \
+          ANTEX_INTERNAL_TOKEN=ci-dummy \
+            docker compose -f deploy/compose/docker-compose.yml --profile eval build
+      - name: Build integration overlay (fake-provider)
+        run: |
+          ANTEX_ADMIN_TOKEN=ci-dummy \
+          ANTEX_CONFIG_SIGNING_KEY=ci-dummy \
+          ANTEX_INTERNAL_TOKEN=ci-dummy \
+            docker compose \
+              -f deploy/compose/docker-compose.yml \
+              -f deploy/compose/docker-compose.integration.yml \
+              --profile eval build fake-provider
       - name: Prepare SBOM output directory
         run: mkdir -p dist/sbom
       - name: Generate SBOM (Syft)
         uses: anchore/sbom-action@v0
         with:
-          image: antex-gateway:0.4.1
+          image: antex-gateway:${{ steps.ver.outputs.version }}
           output-file: dist/sbom/antex-gateway.spdx.json
       - name: Verify non-empty SBOM
         run: test -s dist/sbom/antex-gateway.spdx.json

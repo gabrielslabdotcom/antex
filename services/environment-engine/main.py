@@ -14,7 +14,7 @@ DEFAULT_SEED = int(os.getenv("ANTEX_SCENARIO_SEED", "42"))
 INTERNAL_TOKEN = os.getenv("ANTEX_INTERNAL_TOKEN", "")
 
 catalog = ScenarioCatalog(SCHEMAS_DIR, ACTIVE_PATH, DEFAULT_SEED)
-app = FastAPI(title="Antex Environment Engine", version="0.4.1")
+app = FastAPI(title="Antex Environment Engine", version="0.4.2")
 
 
 def _auth(token: str | None) -> None:
