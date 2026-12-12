@@ -5,8 +5,11 @@ COPY libs/antex_core ./libs/antex_core
 COPY schemas ./schemas
 COPY services/eval-runner/adapters ./adapters
 COPY services/eval-runner/corpus ./corpus
+COPY services/eval-runner/tool_client.py ./tool_client.py
 COPY services/eval-runner/harness.py ./harness.py
 COPY services/eval-runner/main.py ./main.py
+ARG ANTEX_GIT_SHA=UNKNOWN
+ENV ANTEX_GIT_SHA=${ANTEX_GIT_SHA}
 ENV PYTHONPATH=/app:/app/libs
 RUN mkdir -p /data/eval && chown antex:antex /data/eval
 USER 10001:10001

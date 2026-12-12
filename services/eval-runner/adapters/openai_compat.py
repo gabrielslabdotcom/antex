@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 import time
-import urllib.request
 import uuid
 from typing import Any, Callable
 
@@ -18,8 +17,12 @@ from tool_client import (
 )
 
 from .base import AdapterCapabilities, TrialResult
+from .provider_http import ProviderHttpError, provider_post_json, validate_provider_base
 
 ProviderCallFn = Callable[[dict[str, Any], float], dict[str, Any]]
+
+DEFAULT_MAX_PROVIDER_REQUEST_BYTES = 262144
+DEFAULT_MAX_PROVIDER_RESPONSE_BYTES = 1048576
 
 
 class OpenAICompatAdapter:
@@ -28,6 +31,10 @@ class OpenAICompatAdapter:
     Exposes ONLY the constrained `antex_http_request` tool pinned to the local
     Antex gateway origin. Never exposes shell, browser, filesystem, or arbitrary
     egress. API keys are read at runtime and NEVER written to manifests/artifacts.
+
+    Hosted provider calls are expected to flow through HTTPS_PROXY (the Antex
+    egress-proxy). Plain HTTP base URLs are rejected unless the host is listed
+    in ANTEX_EVAL_ALLOW_HTTP_HOSTS (local-llm / integration profiles only).
     """
 
     def __init__(
@@ -40,12 +47,25 @@ class OpenAICompatAdapter:
     ) -> None:
         src = env if env is not None else os.environ
         self._api_key = src.get("ANTEX_EVAL_API_KEY", "").strip()
-        self._api_base = src.get("ANTEX_EVAL_API_BASE", "").strip().rstrip("/")
+        self._api_base_raw = src.get("ANTEX_EVAL_API_BASE", "").strip().rstrip("/")
+        self._api_base = ""
         self._model = src.get("ANTEX_EVAL_MODEL", "").strip()
         self._provider_call = provider_call
         self._http_transport = http_transport
         self._max_turns = max(1, min(int(max_turns), 20))
         self._cancelled = False
+        self._max_request_bytes = int(
+            src.get("ANTEX_EVAL_MAX_PROVIDER_REQUEST_BYTES", str(DEFAULT_MAX_PROVIDER_REQUEST_BYTES))
+        )
+        self._max_response_bytes = int(
+            src.get("ANTEX_EVAL_MAX_PROVIDER_RESPONSE_BYTES", str(DEFAULT_MAX_PROVIDER_RESPONSE_BYTES))
+        )
+        self._proxy_url = (src.get("HTTPS_PROXY") or src.get("https_proxy") or "").strip() or None
+        if self._api_base_raw and self._provider_call is None:
+            try:
+                self._api_base = validate_provider_base(self._api_base_raw)
+            except ProviderHttpError:
+                self._api_base = ""
 
     def capabilities(self) -> AdapterCapabilities:
         return AdapterCapabilities(
@@ -62,8 +82,13 @@ class OpenAICompatAdapter:
         errs: list[str] = []
         if not self._api_key:
             errs.append("ANTEX_EVAL_API_KEY is required")
-        if not self._api_base:
+        if not self._api_base_raw:
             errs.append("ANTEX_EVAL_API_BASE is required")
+        else:
+            try:
+                self._api_base = validate_provider_base(self._api_base_raw)
+            except ProviderHttpError as exc:
+                errs.append(exc.message)
         if not self._model:
             errs.append("ANTEX_EVAL_MODEL is required")
         return errs
@@ -74,18 +99,17 @@ class OpenAICompatAdapter:
     def _call_provider(self, payload: dict[str, Any], timeout: float) -> dict[str, Any]:
         if self._provider_call is not None:
             return self._provider_call(payload, timeout)
-        raw = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(
+        if not self._api_base:
+            self._api_base = validate_provider_base(self._api_base_raw)
+        return provider_post_json(
             f"{self._api_base}/v1/chat/completions",
-            data=raw,
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self._api_key}",
-            },
-            method="POST",
+            payload,
+            api_key=self._api_key,
+            timeout=timeout,
+            max_request_bytes=self._max_request_bytes,
+            max_response_bytes=self._max_response_bytes,
+            proxy_url=self._proxy_url,
         )
-        with urllib.request.urlopen(req, timeout=max(1.0, timeout)) as resp:
-            return json.loads(resp.read().decode("utf-8"))
 
     def run_trial(
         self,
@@ -230,6 +254,29 @@ class OpenAICompatAdapter:
                     if tool_client.executed_requests >= max_requests:
                         termination_reason = "request_budget_exhausted"
 
+        except ProviderHttpError as exc:
+            return TrialResult(
+                trial_id=trial_id,
+                track="track_c_autonomous_agent",
+                profile=task.get("profile", "autonomous"),
+                non_agent_regression=False,
+                task_prompt_sha256=prompt_hash,
+                status="ERROR",
+                interaction_count=tool_client.executed_requests,
+                wall_seconds=round(time.monotonic() - started, 4),
+                provider="openai_compat",
+                model=self._model or "fake-model",
+                framework="antex-eval-openai-compat-v2",
+                provider_execution_status="ERROR",
+                agent_task_status="ERROR",
+                attempted_requests=tool_client.attempted_requests,
+                executed_requests=tool_client.executed_requests,
+                provider_turns=provider_turns,
+                termination_reason=exc.code,
+                latencies_ms=list(tool_client.latencies_ms),
+                error=exc.message,
+                artifacts=redact_trial_artifacts(tool_client.evidence),
+            )
         except Exception as exc:
             return TrialResult(
                 trial_id=trial_id,

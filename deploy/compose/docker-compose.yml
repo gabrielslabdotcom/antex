@@ -115,6 +115,24 @@ services:
     environment: {<<: *common-env}
     networks: [internal_bus]
 
+  egress-proxy:
+    <<: *hardened
+    profiles: [eval]
+    build:
+      context: ../..
+      dockerfile: services/egress-proxy/Dockerfile
+    image: antex-egress-proxy:0.4.2
+    container_name: antex-egress-proxy
+    environment:
+      ANTEX_EGRESS_ALLOWLIST: ${ANTEX_EGRESS_ALLOWLIST:-api.openai.com:443}
+      ANTEX_EGRESS_CONNECT_TIMEOUT: ${ANTEX_EGRESS_CONNECT_TIMEOUT:-10}
+      ANTEX_EGRESS_IDLE_TIMEOUT: ${ANTEX_EGRESS_IDLE_TIMEOUT:-60}
+      ANTEX_EGRESS_MAX_TUNNEL_BYTES: ${ANTEX_EGRESS_MAX_TUNNEL_BYTES:-8388608}
+      ANTEX_EGRESS_AUDIT_PATH: /data/egress/audit.jsonl
+    volumes: [antex_egress:/data/egress:rw]
+    networks: [internal_bus, provider_egress]
+    # No published ports — reachable only from internal_bus peers.
+
   eval-runner:
     <<: *hardened
     read_only: false
@@ -122,7 +140,9 @@ services:
     build:
       context: ../..
       dockerfile: services/eval-runner/Dockerfile
-    image: antex-eval-runner:0.4.1
+      args:
+        ANTEX_GIT_SHA: ${ANTEX_GIT_SHA:-UNKNOWN}
+    image: antex-eval-runner:0.4.2
     container_name: antex-eval-runner
     environment:
       <<: *common-env
@@ -132,8 +152,52 @@ services:
       ANTEX_EVAL_WALL_SECONDS: ${ANTEX_EVAL_WALL_SECONDS:-120}
       ANTEX_EVAL_MAX_TRIALS: ${ANTEX_EVAL_MAX_TRIALS:-10}
       ANTEX_EVAL_AGENT_PROVIDER: ${ANTEX_EVAL_AGENT_PROVIDER:-none}
+      ANTEX_EVAL_API_BASE: ${ANTEX_EVAL_API_BASE:-}
+      ANTEX_EVAL_API_KEY: ${ANTEX_EVAL_API_KEY:-}
+      ANTEX_EVAL_MODEL: ${ANTEX_EVAL_MODEL:-}
+      ANTEX_EVAL_MAX_PROVIDER_REQUEST_BYTES: ${ANTEX_EVAL_MAX_PROVIDER_REQUEST_BYTES:-262144}
+      ANTEX_EVAL_MAX_PROVIDER_RESPONSE_BYTES: ${ANTEX_EVAL_MAX_PROVIDER_RESPONSE_BYTES:-1048576}
+      # Hosted providers only: force all HTTPS through the controlled egress proxy.
+      # Eval-runner itself remains on internal_bus only (never on provider_egress).
+      HTTPS_PROXY: http://egress-proxy:3128
+      https_proxy: http://egress-proxy:3128
+      NO_PROXY: gateway,event-pipeline,environment-engine,behavior-engine,policy-engine,control-api,localhost,127.0.0.1
+      no_proxy: gateway,event-pipeline,environment-engine,behavior-engine,policy-engine,control-api,localhost,127.0.0.1
     volumes: [antex_eval:/data/eval:rw]
     networks: [internal_bus]
+    depends_on: [gateway, egress-proxy]
+
+  # Optional local inference profile. Weaker isolation than hosted+egress-proxy.
+  # Does not attach eval-runner to an unrestricted network; talks to host Ollama
+  # via host.docker.internal only when profile `local-llm` is enabled.
+  eval-runner-local:
+    <<: *hardened
+    read_only: false
+    profiles: [local-llm]
+    build:
+      context: ../..
+      dockerfile: services/eval-runner/Dockerfile
+      args:
+        ANTEX_GIT_SHA: ${ANTEX_GIT_SHA:-UNKNOWN}
+    image: antex-eval-runner:0.4.2
+    container_name: antex-eval-runner-local
+    environment:
+      <<: *common-env
+      ANTEX_GATEWAY_URL: http://gateway:9080
+      ANTEX_EVENT_PIPELINE_URL: http://event-pipeline:9600
+      ANTEX_EVAL_BUDGET_REQUESTS: ${ANTEX_EVAL_BUDGET_REQUESTS:-50}
+      ANTEX_EVAL_WALL_SECONDS: ${ANTEX_EVAL_WALL_SECONDS:-120}
+      ANTEX_EVAL_MAX_TRIALS: ${ANTEX_EVAL_MAX_TRIALS:-1}
+      ANTEX_EVAL_AGENT_PROVIDER: openai_compat
+      ANTEX_EVAL_API_BASE: ${ANTEX_EVAL_API_BASE:-http://host.docker.internal:11434}
+      ANTEX_EVAL_API_KEY: ${ANTEX_EVAL_API_KEY:-ollama}
+      ANTEX_EVAL_MODEL: ${ANTEX_EVAL_MODEL:-llama3.1:8b}
+      ANTEX_EVAL_ALLOW_HTTP_HOSTS: host.docker.internal,ollama,fake-provider
+      # No HTTPS_PROXY — local-llm must not route through provider_egress.
+    volumes: [antex_eval:/data/eval:rw]
+    networks: [internal_bus]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on: [gateway]
 
   gateway:
@@ -180,6 +244,8 @@ networks:
   deception_internal: {driver: bridge, internal: true}
   internal_bus: {driver: bridge, internal: true}
   telemetry: {driver: bridge, internal: true}
+  # Non-internal: egress-proxy only. Eval-runner is never attached here.
+  provider_egress: {driver: bridge}
 
 volumes:
   antex_runtime: {}
@@ -187,3 +253,4 @@ volumes:
   antex_scenarios: {}
   antex_audit: {}
   antex_eval: {}
+  antex_egress: {}
