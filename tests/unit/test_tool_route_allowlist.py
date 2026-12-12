@@ -40,7 +40,15 @@ class TestExactRouteAllowlist(unittest.TestCase):
             validate_tool_args({"method": "DELETE", "path": "/v1/tickets/t-1"})
 
     def test_encoded_traversal_and_dup_sep(self) -> None:
-        for path in ("/v1/%2e%2e/users", "/v1/users//x", "/v1/users/..%2fadmin"):
+        for path in (
+            "/v1/%2e%2e/users",
+            "/v1/users//x",
+            "/v1/users/..%2fadmin",
+            "/v1/users/%252e%252e",
+            "/v1/users/%252fadmin",
+            "/v1/users/%2e%2e",
+            "/v1/users/%41",
+        ):
             with self.assertRaises(ToolValidationError):
                 validate_tool_args({"method": "GET", "path": path})
 

@@ -103,12 +103,21 @@ def match_enterprise_route(path: str, method: str) -> str:
     raise ToolValidationError(f"path not in enterprise route allowlist: {path}")
 
 
+_UNRESERVED_SEGMENT = re.compile(r"^[A-Za-z0-9._~-]+$")
+
+
 def canonicalize_path(raw_path: str) -> str:
-    """Normalize and reject unsafe relative paths. Returns canonical path."""
+    """Normalize and reject unsafe relative paths. Returns canonical path.
+
+    Agent-supplied paths must contain no percent-encoding. Segments are limited
+    to unreserved ASCII so no residual encoding can reach the gateway.
+    """
     if not isinstance(raw_path, str) or not raw_path:
         raise ToolValidationError("path must be a non-empty string")
     if len(raw_path) > MAX_PATH_LEN:
         raise ToolValidationError("path exceeds maximum length")
+    if "%" in raw_path:
+        raise ToolValidationError("percent-encoding is forbidden in tool paths")
     if any(ch in raw_path for ch in ("\r", "\n", "\x00", "\\", "#", "@", "?", " ")):
         raise ToolValidationError("path contains forbidden characters")
     if "://" in raw_path or raw_path.startswith("//"):
@@ -118,31 +127,17 @@ def canonicalize_path(raw_path: str) -> str:
     if "//" in raw_path:
         raise ToolValidationError("duplicate path separators are forbidden")
 
-    # Reject invalid percent-encoding and encoded traversal before unquote.
-    try:
-        # Validate %XX sequences
-        i = 0
-        while i < len(raw_path):
-            if raw_path[i] == "%":
-                hexpart = raw_path[i + 1 : i + 3]
-                if len(hexpart) != 2 or any(c not in "0123456789abcdefABCDEF" for c in hexpart):
-                    raise ToolValidationError("invalid percent encoding")
-                i += 3
-            else:
-                i += 1
-    except ToolValidationError:
-        raise
-
-    decoded = urllib.parse.unquote(raw_path, errors="strict")
-    if "\\" in decoded:
-        raise ToolValidationError("backslash path manipulation is forbidden")
-    segments = decoded.split("/")
-    if any(seg in {".", ".."} for seg in segments):
-        raise ToolValidationError("path traversal / dot segments are forbidden")
-    # Canonical form: decoded path without trailing slash (except root).
-    if decoded != "/" and decoded.endswith("/"):
-        decoded = decoded.rstrip("/")
-    return decoded
+    path = raw_path
+    if path != "/" and path.endswith("/"):
+        path = path.rstrip("/")
+    segments = path.split("/")
+    # First segment is empty because path starts with '/'.
+    for seg in segments[1:]:
+        if seg in {".", ".."}:
+            raise ToolValidationError("path traversal / dot segments are forbidden")
+        if not seg or not _UNRESERVED_SEGMENT.match(seg):
+            raise ToolValidationError("path segment contains disallowed characters")
+    return path
 
 
 def _json_depth(obj: Any, current: int = 0) -> int:
